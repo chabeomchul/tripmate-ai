@@ -14,10 +14,12 @@ flowchart LR
   L[(LLM<br/>Claude 또는 OpenAI)]
   M[(OpenAI 임베딩)]
   D[(장소 데이터<br/>임베딩 캐시)]
+  S[(일정 파일<br/>.data/trips)]
 
   UI -->|POST| API
   API -->|NDJSON log / result| UI
   API --> G
+  API <-->|storage| S
   API -->|debug| R
   G --> R
   G --> E
@@ -82,13 +84,26 @@ sequenceDiagram
   A-->>B: 세션 쿠키 + 설정
   B->>A: POST /api/travel/generate
   A->>A: Zod 검증, busy 잠금
-  A->>G: runTrip(emit)
+  A->>A: 변경이면 파일에서 그래프 상태 읽기
+  A->>G: runTrip(emit, committed)
   loop 노드 실행
     G-->>A: emit(log)
     A-->>B: {"type":"log"}
   end
-  G-->>A: Trip
+  G-->>A: Trip, 확정 상태
+  A->>A: 파일에 저장
   A-->>B: {"type":"result"}
   B->>A: POST /api/travel/revise (threadId)
   A-->>B: 로그 … 결과 (previousItinerary 포함)
 ```
+
+## 일정 저장
+
+`src/lib/storage.ts`가 일정 하나를 JSON 파일 하나로 저장합니다. 원본은 파일이고, 서버 메모리에는 목록과 아직 저장하지 못한 일정만 둡니다.
+
+- 내용: 형식 버전, 화면용 실행 결과(`runs`), 다음 변경이 출발할 그래프 상태(`committed`). 대화로 받은 조건은 `committed`에만 있어 둘 다 필요합니다.
+- LangGraph의 `MemorySaver`는 실행 한 번 동안만 씁니다. 실행이 끝나면 `takeCommitted`로 확정 상태를 꺼내 파일에 저장하고 메모리에서 지웁니다.
+- 쓰기: 임시 파일에 모두 쓴 뒤 이름을 바꿉니다. 도중에 꺼져도 이전 파일이 남습니다.
+- 읽기: 신뢰하지 않는 입력으로 보고 Zod로 검증합니다. 틀리면 그 파일만 건너뛰고 `storageWarnings`로 알립니다.
+- 이름: 쿠키 값과 일정 ID의 SHA-256 해시만 써서 값이 드러나거나 다른 경로를 가리키지 않습니다.
+- 장소 정보도 함께 저장하므로 장소 자료가 바뀌어도 일정을 열 수 있습니다. 자료에서 사라진 곳이 있으면 변경 답변에서 알립니다.

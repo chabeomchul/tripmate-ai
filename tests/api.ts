@@ -1,5 +1,6 @@
 // Route Handler를 서버 없이 직접 호출하는 교육용 도우미.
 // graph/rag 모듈이 병합되어야 route를 불러올 수 있으므로 지연 import 한다.
+import "./temp-data";
 import { existsSync } from "node:fs";
 import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
@@ -39,6 +40,20 @@ export async function post(
       method: "POST",
       headers: { cookie, "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function remove(
+  path: string,
+  cookie = "",
+  headers: Record<string, string> = {},
+) {
+  const { DELETE } = await load();
+  return DELETE(
+    new NextRequest(url(path), {
+      method: "DELETE",
+      headers: { cookie, ...headers },
     }),
   );
 }

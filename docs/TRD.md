@@ -9,8 +9,9 @@
 | LLM 호출 | `src/lib/ai/models.ts` | `structured`, `structuredWithTools`, `toolLoop`, `publicError` |
 | 계산·검증 | `src/lib/engine.ts` | `travel`, `schedule`, `budget`, `validate` |
 | API | `src/app/api/[...path]/route.ts` | NDJSON, 세션 |
+| 일정 저장 | `src/lib/storage.ts` | `readTrip`, `readTrips`, `writeTrip`, `deleteTrip`, `addRun` |
 | RAG | `src/lib/rag/index.ts` | `places`, `ensureIndex()`, `search(opts)` |
-| Graph | `src/lib/graph/index.ts` | `runTrip({input, sessionId, threadId, runId, emit})` |
+| Graph | `src/lib/graph/index.ts` | `runTrip({input, sessionId, threadId, runId, emit, signal?, committed?})`, `takeCommitted()` |
 
 ## 입력 검증 (Zod)
 
@@ -41,6 +42,8 @@
 
 ## 비기능 요구
 
-- API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 직렬화할 때 OpenAI·Anthropic 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
+- API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 응답이나 파일로 직렬화할 때 OpenAI·Anthropic·TourAPI 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
 - debug 꺼짐: 검색 실험실·지식 조회 403, 로그는 요약 필드만, 결과의 `context`·`executionLogs`·`raw` 비움
-- 세션: HttpOnly 쿠키, 유휴 24시간 뒤 대화 저장소와 함께 정리, 실행 이력 25건, 동시 실행은 세션당 1건(409)·서버 전체 3건(429)
+- 세션: HttpOnly 쿠키 1년, 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음, 동시 실행은 세션당 1건(409)·서버 전체 3건(429)
+- 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1. 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
+- 저장 실패: 결과를 돌려주면서 `finalResponse`와 `storageWarnings`로 알림. 메모리에 두었다가 다음 `GET /api/config`나 같은 일정의 변경 때 다시 저장
