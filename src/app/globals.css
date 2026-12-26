@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/* 제주 바다에서 가져온 색. 주황은 해녀의 테왁에서 왔고 고정 표시와 경고에만 쓴다. */
+@theme {
+  --font-sans:
+    "Noto Sans KR Variable", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --color-ink: #0b2f3f;
+  --color-basalt: #46616d;
+  --color-line: #d3e3e7;
+  --color-foam: #f3fafa;
+  --color-shallow: #dcf3ef;
+  --color-lagoon: #0a8f86;
+  --color-lagoon-deep: #08736c;
+  --color-sea: #0f62a6;
+  --color-sea-deep: #0b4c83;
+  --color-tewak: #f58220;
+  --color-tewak-deep: #9a4600;
+  --color-tewak-soft: #fff1e3;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdeceb;
+  --shadow-panel: 0 24px 60px -28px rgb(11 76 131 / 0.45);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+  body {
+    background: #fff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary,
+  [role="tab"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-lagoon);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.react-flow__attribution {
+  font-size: 10px;
+}
