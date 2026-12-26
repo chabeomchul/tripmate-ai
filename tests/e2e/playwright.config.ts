@@ -4,6 +4,10 @@ import { defineConfig } from "@playwright/test";
 
 const external = process.env.E2E_BASE_URL;
 const baseURL = external || "http://localhost:3100";
+// Windows에서는 새로 내려받지 않고 설치된 Edge를 쓴다. E2E_CHANNEL로 바꿀 수 있다.
+const channel =
+  process.env.E2E_CHANNEL ||
+  (process.platform === "win32" ? "msedge" : undefined);
 
 export default defineConfig({
   testDir: ".",
@@ -11,7 +15,14 @@ export default defineConfig({
   workers: 1,
   timeout: 120_000,
   expect: { timeout: 30_000 },
-  use: { baseURL, locale: "ko-KR", trace: "retain-on-failure" },
+  use: {
+    baseURL,
+    channel,
+    locale: "ko-KR",
+    // 날짜 입력 칸의 연-월-일 순서는 브라우저 언어를 따른다.
+    launchOptions: { args: ["--lang=ko-KR"] },
+    trace: "retain-on-failure",
+  },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
     {
