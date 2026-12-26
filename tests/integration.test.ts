@@ -150,12 +150,12 @@ describe("Mock 통합", { skip: pending }, () => {
     assert.equal(none.hits.length, 0);
   });
 
-  test("TC13 재인덱싱은 캐시를 재사용", async () => {
+  // 디스크 캐시 재사용은 tests/rag-cache.test.ts가 대역 임베딩으로 검증한다.
+  test("TC13 Mock 재인덱싱은 임베딩·캐시 사용을 꾸며내지 않는다", async () => {
     const cookie = await session();
     await post("knowledge/index", {}, cookie);
     const again = await (await post("knowledge/index", {}, cookie)).json();
-    assert.equal(again.embedded, 0);
-    assert.ok(again.cacheHits >= 100);
+    assert.deepEqual(again, { cacheHits: 0, embedded: 0, model: "Mock" });
   });
 
   test("TC11/TC24 실제 모드 API 오류는 Mock으로 대체하지 않는다", async () => {

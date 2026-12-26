@@ -57,7 +57,7 @@
    - `replace`는 다른 날짜를 바꾸지 않음
    - 중학생·액티비티 입력 → 액티비티 1건 이상, 실내 메모 → 실내 과반
    - Mock 그래프도 Tool 기록을 `Log.tools`에 남김
-   - 두 번째 인덱싱은 `embedded: 0`
+   - Mock 인덱싱은 `embedded: 0`, `cacheHits: 0` (디스크 캐시는 RAG 캐시 테스트가 검증)
 3. E2E와, 필요하면 실제 API 테스트를 opt-in으로 실행.
 4. `docs/ARCHITECTURE.md` 그래프, `docs/DEMO.md` 화면 명칭, 역할별 모델 변수 반영 여부 대조.
 
