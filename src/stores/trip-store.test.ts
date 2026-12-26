@@ -29,6 +29,7 @@ const server = {
   history: [] as History,
   /** undefined면 busy를 보내지 않는 이전 서버 */
   busy: undefined as boolean | undefined,
+  warnings: undefined as string[] | undefined,
   /** 설정 응답을 만든 직후에 부른다. */
   onConfig: () => {},
   trips: new Map<string, Trip>(),
@@ -83,6 +84,7 @@ beforeEach(() => {
   Object.assign(server, {
     history: [],
     busy: undefined,
+    warnings: undefined,
     onConfig: () => {},
     trips: new Map(),
     posts: [],
@@ -125,6 +127,7 @@ beforeEach(() => {
       const res = json({
         ...store.getState().config,
         busy: server.busy,
+        storageWarnings: server.warnings,
         history: server.history,
       });
       server.onConfig();
@@ -469,4 +472,18 @@ test("삭제: 실행 중에는 요청을 보내지 않는다", async () => {
   store.setState({ run: { status: "streaming", logs: [] } });
   server.remove = () => assert.fail("요청을 보내면 안 된다");
   assert.match((await store.getState().deleteThread("t1"))!, /끝난 뒤/);
+});
+
+test("삭제: 저장하지 못했던 일정을 지우면 저장 안내도 거둔다", async () => {
+  server.warnings = ["저장하지 못했습니다."];
+  await store.getState().loadConfig();
+  assert.deepEqual(store.getState().config?.storageWarnings, server.warnings);
+  server.remove = (id) => {
+    erase(id);
+    server.warnings = [];
+    return json({ ok: true });
+  };
+  assert.equal(await store.getState().deleteThread("t1"), null);
+  assert.deepEqual(store.getState().config?.storageWarnings, []);
+  assert.deepEqual(ids(), []);
 });

@@ -54,6 +54,8 @@ export default defineConfig({
           reuseExistingServer: false,
           env: {
             ENABLE_MOCK_MODE: "true",
+            // .env.local이 실제 장소를 써도 시험은 예시 자료로 한다.
+            PLACE_DATA: "sample",
             ENABLE_DEBUG_MODE: "true",
             TRIP_DATA_DIR: path.join(data, "debug-on"),
           },
@@ -67,6 +69,8 @@ export default defineConfig({
           reuseExistingServer: false,
           env: {
             ENABLE_MOCK_MODE: "true",
+            // .env.local이 실제 장소를 써도 시험은 예시 자료로 한다.
+            PLACE_DATA: "sample",
             ENABLE_DEBUG_MODE: "false",
             TRIP_DATA_DIR: path.join(data, "debug-off"),
           },

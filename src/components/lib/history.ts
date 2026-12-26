@@ -4,7 +4,19 @@ export type HistoryItem = {
   title: string;
   /** 저장 시각(ISO). 이전 서버 응답에는 없다. */
   savedAt?: string;
+  /** 오래된 실행이라 서버가 로그를 지웠으면 false. 이전 서버 응답에는 없다. */
+  hasLogs?: boolean;
 };
+
+/**
+ * 고른 지난 실행의 로그가 지워졌는지. 실행이 끝나야 저장되므로 빈 로그는 대기가 아니라 정리된 것이다.
+ * 목록을 받은 뒤 서버가 지웠을 수 있어, 불러온 로그가 있으면 목록보다 그 로그를 믿는다.
+ */
+export const logsRemoved = (
+  item: Pick<HistoryItem, "hasLogs">,
+  loaded?: unknown[],
+) => (loaded ? !loaded.length : item.hasLogs === false);
+
 export type SavedTrip = {
   threadId: string;
   title: string;

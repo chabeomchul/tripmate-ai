@@ -17,6 +17,8 @@ export type AppConfig = {
   embedding: string;
   /** 이 세션에서 실행 중인 요청이 있는지. 이전 서버 응답에는 없다. */
   busy?: boolean;
+  /** 읽지 못한 일정 파일과 저장 실패 안내. 이전 서버 응답에는 없다. */
+  storageWarnings?: string[];
   history: HistoryItem[];
 };
 type NewerField = "mockSearch" | "provider" | "embeddingProvider";

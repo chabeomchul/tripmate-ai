@@ -14,7 +14,7 @@ import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { describeMode, setupGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
 import { dateLabel, localIso } from "./format";
-import { groupHistory, savedLabel } from "./history";
+import { groupHistory, logsRemoved, savedLabel } from "./history";
 import {
   estimatedCost,
   estimateMark,
@@ -675,4 +675,14 @@ test("추정 금액: 총액에 들어간 장소와 숙소만 더하고 Markdown�
   assert.ok(text.includes("추정한 금액이 섞여 있습니다. (장소 2곳"));
   assert.ok(text.includes("- a: 운영 09:00~20:00 (추정), 출처 공식 &lt;자료>"));
   assert.ok(!text.includes("샘플"));
+});
+
+test("지워진 로그: 이전 서버 응답과 불러온 로그를 구분한다", () => {
+  assert.equal(logsRemoved({ hasLogs: false }), true);
+  assert.equal(logsRemoved({ hasLogs: true }), false);
+  // 필드가 없는 서버의 실행은 지워졌다고 단정하지 않는다.
+  assert.equal(logsRemoved({}), false);
+  // 목록을 받은 뒤 지워졌거나, 지워지기 전에 이미 불러온 경우
+  assert.equal(logsRemoved({ hasLogs: true }, []), true);
+  assert.equal(logsRemoved({ hasLogs: false }, [{}]), false);
 });
