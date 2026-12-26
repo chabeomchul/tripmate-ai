@@ -219,4 +219,29 @@ describe("Mock 통합", { skip: pending }, () => {
     assert.equal((await post("travel/revise", {}, cookie)).status, 400);
     assert.equal((await post("travel/generate", family())).status, 401);
   });
+
+  test("브라우저 연결이 끊겨도 세션이 풀리고 결과가 저장된다", async () => {
+    const cookie = await session();
+    const res = await post("travel/generate", family(), cookie);
+    const reader = res.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    let status = 409;
+    for (let i = 0; i < 100 && status === 409; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const next = await post("travel/generate", family(), cookie);
+      status = next.status;
+      await next.text();
+    }
+    assert.equal(status, 200);
+    const { history } = await (await get("config", cookie)).json();
+    assert.equal(history.length, 2);
+  });
+
+  test("URL이 아닌 Origin은 500이 아니라 403", async () => {
+    const res = await post("travel/generate", family(), await session(), {
+      origin: "null",
+    });
+    assert.equal(res.status, 403);
+  });
 });

@@ -27,12 +27,17 @@ export async function get(path: string, cookie: string) {
   return GET(new NextRequest(url(path), { headers: { cookie } }));
 }
 
-export async function post(path: string, body: unknown, cookie = "") {
+export async function post(
+  path: string,
+  body: unknown,
+  cookie = "",
+  headers: Record<string, string> = {},
+) {
   const { POST } = await load();
   return POST(
     new NextRequest(url(path), {
       method: "POST",
-      headers: { cookie, "content-type": "application/json" },
+      headers: { cookie, "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   );

@@ -38,7 +38,7 @@ flowchart TD
   CB --> V{validateItinerary}
   V -->|통과| F[finalizeItinerary]
   V -->|실패, 재시도 2회 미만| RV[reviseItinerary]
-  RV --> BS
+  RV --> RT
   V -->|실패, 한도 도달| U[requestUserAdjustment]
   F --> X([끝])
   U --> X
