@@ -2,7 +2,7 @@
 
 제주 여행 일정을 만드는 **한국어 교육용 PoC**입니다. RAG 검색과 LangGraph 노드 흐름이 화면에서 어떻게 움직이는지 보여 주는 것이 목적이며, 예약·결제 서비스가 아닙니다. 장소 요금·영업시간은 샘플일 수 있고 이동 시간은 직선거리 기반 추정치입니다.
 
-Next.js App Router · TypeScript · LangGraph · OpenAI · Zod
+Next.js App Router · TypeScript · LangGraph · Claude 또는 OpenAI · Zod
 
 ## 설치와 실행 (Windows PowerShell)
 
@@ -13,39 +13,69 @@ pnpm.cmd install --frozen-lockfile
 Copy-Item .env.example .env.local
 ```
 
-API 키 없이 시연하려면 `.env.local`에 다음을 **명시**합니다.
-
-```dotenv
-ENABLE_MOCK_MODE=true
-ENABLE_DEBUG_MODE=true
-```
+`.env.local`에서 아래 세 모드 중 하나를 고른 뒤 실행합니다.
 
 ```powershell
 pnpm.cmd dev      # http://localhost:3000
 pnpm.cmd build; pnpm.cmd start
 ```
 
-키가 없다고 Mock으로 자동 전환되지 않습니다. 키도 없고 `ENABLE_MOCK_MODE=true`도 아니면 요청은 503으로 거절됩니다. Mock 결과는 실제 LLM 품질을 보여 주지 않습니다.
+## 실행 모드
+
+| 모드 | 일정 생성·채팅 | 장소 검색 | 필요한 키 | 비용 |
+| --- | --- | --- | --- | --- |
+| 전체 Mock | 정해진 규칙 | Mock 임베딩 | 없음 | 없음 |
+| 실제 LLM + Mock 검색 | Claude 또는 OpenAI | Mock 임베딩 | 고른 LLM의 키 | LLM |
+| 전체 실제 | Claude 또는 OpenAI | OpenAI 임베딩 | 고른 LLM의 키 + `OPENAI_API_KEY` | LLM + 임베딩 |
+
+**전체 Mock**: 키 없이 시연할 때 씁니다. 결과는 실제 LLM 품질을 보여 주지 않습니다.
+
+```dotenv
+ENABLE_MOCK_MODE=true
+```
+
+**Claude + Mock 검색**: Anthropic 키 하나로 실제 LLM을 볼 수 있습니다.
+
+```dotenv
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=발급받은_키
+ENABLE_MOCK_MODE=false
+ENABLE_MOCK_SEARCH=true
+```
+
+**전체 실제**: 위 설정에서 `ENABLE_MOCK_SEARCH=false`로 바꾸고 `OPENAI_API_KEY`를 추가합니다. Anthropic은 임베딩 API를 제공하지 않아 검색 임베딩은 항상 OpenAI를 씁니다. LLM도 OpenAI로 쓰려면 `LLM_PROVIDER=openai`로 바꾸며, 이때는 `OPENAI_API_KEY`만 있으면 됩니다.
+
+- 키가 없다고 Mock으로 자동 전환되지 않습니다. 필요한 키가 빠지면 요청은 503으로 거절되고, 빠진 키를 알려 줍니다.
+- `LLM_PROVIDER`는 정확히 `anthropic`일 때만 Claude를 쓰고, 그 밖의 값은 모두 OpenAI로 처리합니다. Mock 설정도 정확히 소문자 `true`일 때만 켜집니다. 화면에 표시되는 모드를 확인하세요.
+- **실제 모드는 요청할 때마다 비용이 듭니다.** 일정 생성 한 번에 LLM을 최대 8회, 재조정 2회까지 가면 최대 24회 호출합니다(통신 오류 재시도 제외). 브라우저를 닫아도 진행 중인 실행은 끝까지 갑니다. 사용한 토큰은 개발자 모드의 노드 로그에서 볼 수 있습니다.
 
 ## 환경 변수
 
 | 이름 | 기본값 | 설명 |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | 없음 | 서버 전용. `NEXT_PUBLIC_` 접두사를 붙이지 않습니다. |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | 공통 생성 모델 |
+| `LLM_PROVIDER` | `openai` | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai` |
+| `ANTHROPIC_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다. |
+| `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude 공통 모델 |
+| `ANTHROPIC_PARSE_MODEL` | `ANTHROPIC_MODEL` | 요청 해석 |
+| `ANTHROPIC_PLANNER_MODEL` | `ANTHROPIC_MODEL` | 장소 검색 도구 호출, 일정 생성 |
+| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL` | 일정 재조정 |
+| `ANTHROPIC_CHAT_MODEL` | `ANTHROPIC_MODEL` | 대화 변경 해석 |
+| `OPENAI_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다. |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI 공통 모델 |
 | `OPENAI_PARSE_MODEL` | `OPENAI_MODEL` | 요청 해석 |
-| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` | 일정 생성 |
+| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` | 장소 검색 도구 호출, 일정 생성 |
 | `OPENAI_REVISION_MODEL` | `OPENAI_MODEL` | 일정 재조정 |
-| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` | 대화 변경 |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 임베딩 |
+| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` | 대화 변경 해석 |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 실제 검색의 임베딩 |
 | `RAG_TOP_K` | `20` | 검색 후보 수 |
 | `MAX_RETRY_COUNT` | `2` | 재조정 한도 |
 | `ENABLE_DEBUG_MODE` | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그 |
-| `ENABLE_MOCK_MODE` | `false` | `true`일 때만 Mock |
+| `ENABLE_MOCK_MODE` | `false` | `true`이면 LLM과 검색을 모두 Mock으로 실행 |
+| `ENABLE_MOCK_SEARCH` | `false` | `true`이면 검색 임베딩만 Mock으로 실행 |
 
-역할별 모델은 비워 두면 `OPENAI_MODEL`을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
+역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
-`.env.local`은 git에서 제외됩니다. 키를 코드, 문서, 로그, 화면 캡처에 넣지 마세요.
+값을 바꾸면 서버를 다시 시작하세요. `.env.local`은 git에서 제외됩니다. 키를 코드, 문서, 로그, 화면 캡처에 넣지 마세요.
 
 ## API와 세션 흐름
 
@@ -72,7 +102,7 @@ NDJSON은 한 줄에 JSON 하나입니다.
 | 404 | 경로 없음, 해당 세션의 여행 아님 |
 | 409 | 같은 세션의 요청이 진행 중 |
 | 502 | 검색·인덱싱 중 API 오류 |
-| 503 | 키 없음, Mock 미지정 |
+| 503 | 고른 LLM이나 검색에 필요한 키 없음 |
 
 세션과 이력은 서버 메모리에만 있습니다. 서버를 재시작하면 사라지고, 여러 인스턴스 배포는 지원하지 않습니다.
 
@@ -88,11 +118,12 @@ pnpm.cmd lint
 
 ```powershell
 # 화면 E2E(데스크톱 1440x900, 모바일 390x844). 최초 1회 브라우저 설치
-# Mock 서버를 3100 포트에 빌드·실행하고 끝나면 내립니다(Frontend 병합 후 실행).
+# Mock 서버를 3100 포트에 빌드·실행하고 끝나면 내립니다.
 pnpm.cmd exec playwright install chromium
 pnpm.cmd exec playwright test -c tests/e2e
 
-# 실제 API (과금 발생). .env.local에 키를 넣고 ENABLE_MOCK_MODE=false
+# 실제 LLM으로 일정 1회 생성 (과금 발생). ENABLE_MOCK_MODE=false와 위 표의 키가 필요합니다.
+# ENABLE_MOCK_SEARCH=true이면 검색 임베딩은 호출하지 않습니다.
 $env:RUN_LIVE_API_TESTS="true"
 pnpm.cmd exec tsx --env-file=.env.local --test tests/live.test.ts
 Remove-Item Env:RUN_LIVE_API_TESTS
