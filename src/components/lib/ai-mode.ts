@@ -6,6 +6,8 @@ export type AppConfig = {
   configured: boolean;
   model: string;
   embedding: string;
+  /** 이 세션에서 실행 중인 요청이 있는지. 이전 서버 응답에는 없다. */
+  busy?: boolean;
   history: { runId: string; threadId: string; title: string }[];
 };
 /** 이전 서버 응답에는 mockSearch와 provider가 없을 수 있다. */

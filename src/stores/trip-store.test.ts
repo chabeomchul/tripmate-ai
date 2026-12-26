@@ -27,6 +27,10 @@ type History = { runId: string; threadId: string; title: string }[];
 /** 화면이 보는 만큼만 흉내 낸 서버. posts에는 실제로 보낸 변경 요청이 쌓인다. */
 const server = {
   history: [] as History,
+  /** undefined면 busy를 보내지 않는 이전 서버 */
+  busy: undefined as boolean | undefined,
+  /** 설정 응답을 만든 직후에 부른다. */
+  onConfig: () => {},
   trips: new Map<string, Trip>(),
   posts: [] as string[],
   post: (() => new Response()) as (
@@ -41,6 +45,16 @@ const save = (trip: Trip) => {
     threadId: trip.threadId,
     title: "",
   });
+};
+/**
+ * 지금부터 n번째 설정 응답이 나간 직후에 실행한다. 실제 시간 대신 확인 횟수를 기준으로 삼아
+ * PC가 잠시 멈춰도 순서가 바뀌지 않는다.
+ */
+const afterChecks = (n: number, action: () => void) => {
+  let count = 0;
+  server.onConfig = () => {
+    if (++count === n) action();
+  };
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -59,9 +73,11 @@ const logEvent = (runId: string) => ({
 });
 
 beforeEach(() => {
-  Object.assign(recovery, { intervalMs: 2, limitMs: 60 });
+  Object.assign(recovery, { intervalMs: 1, limitMs: 60_000 });
   Object.assign(server, {
     history: [],
+    busy: undefined,
+    onConfig: () => {},
     trips: new Map(),
     posts: [],
     get: null,
@@ -92,8 +108,15 @@ beforeEach(() => {
     }
     const custom = server.get?.(path);
     if (custom) return custom;
-    if (path === "config")
-      return json({ ...store.getState().config, history: server.history });
+    if (path === "config") {
+      const res = json({
+        ...store.getState().config,
+        busy: server.busy,
+        history: server.history,
+      });
+      server.onConfig();
+      return res;
+    }
     const trip = server.trips.get(path.replace("travel/", ""));
     return trip ? json(trip) : json({ error: "없음" }, 404);
   };
@@ -105,7 +128,7 @@ afterEach(() => {
 
 test("끊긴 뒤 서버에서 완료된 변경은 다시 보내지 않고 복구한다", async () => {
   server.post = () => {
-    setTimeout(() => save(makeTrip("t1", "r1")), 10);
+    afterChecks(2, () => save(makeTrip("t1", "r1")));
     return lines(logEvent("r1"));
   };
   await store.getState().revise("delete", { place });
@@ -140,6 +163,7 @@ test("로그를 받기 전에 끊겨도 재시도는 보내기 전에 완료 여
 });
 
 test("확인 중 네트워크가 죽어 있으면 재시도해도 변경을 보내지 않는다", async () => {
+  recovery.limitMs = 0;
   server.post = () => lines(logEvent("r1"));
   server.get = () => Promise.reject(new TypeError("network"));
   await store.getState().revise("delete", { place });
@@ -149,11 +173,13 @@ test("확인 중 네트워크가 죽어 있으면 재시도해도 변경을 보�
 });
 
 test("확인 후 다시 보냈는데 아직 실행 중(409)이면 결과를 계속 기다린다", async () => {
+  recovery.limitMs = 0;
   server.post = () => lines(logEvent("r1"));
   await store.getState().revise("delete", { place });
   assert.equal(store.getState().run.status, "error");
+  recovery.limitMs = 60_000;
   server.post = () => {
-    setTimeout(() => save(makeTrip("t1", "r1")), 10);
+    afterChecks(2, () => save(makeTrip("t1", "r1")));
     return json({ error: "진행 중인 요청을 기다려 주세요." }, 409);
   };
   await store.getState().retry();
@@ -172,10 +198,10 @@ test("서버가 실패를 알린 요청은 확인 없이 다시 보낸다", asyn
 });
 
 test("기다리기를 멈추면 늦게 찾은 결과가 화면을 덮지 않는다", async () => {
-  recovery.limitMs = 1000;
   server.post = () => lines(logEvent("r1"));
+  const waiting = new Promise<void>((resolve) => afterChecks(2, resolve));
   const pending = store.getState().revise("delete", { place });
-  await new Promise((r) => setTimeout(r, 15));
+  await waiting;
   assert.equal(store.getState().run.recovering, true);
   store.getState().stopWaiting();
   save(makeTrip("t1", "r1"));
@@ -231,4 +257,111 @@ test("늦게 온 지난 일정은 새 실행이나 나중에 누른 일정을 �
   finish(lines({ type: "result", trip: makeTrip("t2", "g1") }));
   await run;
   assert.equal(store.getState().trip?.threadId, "t2");
+});
+
+/** 실제 서버처럼 결과를 저장한 뒤에 busy를 끈다. trip이 없으면 실패한 실행이다. */
+const settleRun = (trip?: Trip) => {
+  if (trip) save(trip);
+  server.busy = false;
+};
+const startAndDrop = () => {
+  server.busy = true;
+  return lines(logEvent("r1"));
+};
+
+test("busy: 실행이 실패했으면 기다리지 않고 알리고 재시도는 바로 보낸다", async () => {
+  server.post = () => {
+    afterChecks(2, () => settleRun());
+    return startAndDrop();
+  };
+  await store.getState().revise("delete", { place });
+  const { run } = store.getState();
+  assert.match(run.error ?? "", /서버에서 실행이 실패했습니다/);
+  assert.equal(run.pending, undefined);
+  server.post = () => lines({ type: "result", trip: makeTrip("t1", "r2") });
+  await store.getState().retry();
+  assert.equal(server.posts.length, 2);
+  assert.equal(store.getState().trip?.runId, "r2");
+});
+
+test("busy: 재시도할 때 아직 실행 중이면 보내지 않고 결과를 기다린다", async () => {
+  recovery.limitMs = 0;
+  server.post = startAndDrop;
+  await store.getState().revise("delete", { place });
+  assert.equal(store.getState().run.status, "error");
+  afterChecks(2, () => settleRun(makeTrip("t1", "r1")));
+  recovery.limitMs = 60_000;
+  await store.getState().retry();
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
+test("busy: 확인 응답이 나간 직후 실행이 끝나도 두 번 보내지 않는다", async () => {
+  recovery.limitMs = 0;
+  server.post = startAndDrop;
+  await store.getState().revise("delete", { place });
+  let checks = 0;
+  server.get = (path) => {
+    if (path !== "config" || checks++) return null;
+    const seen = json({
+      ...store.getState().config,
+      busy: true,
+      history: [...server.history],
+    });
+    settleRun(makeTrip("t1", "r1"));
+    return Promise.resolve(seen);
+  };
+  recovery.limitMs = 60_000;
+  await store.getState().retry();
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
+test("busy: 요청 전에 출발한 설정 응답으로 실패를 판단하지 않는다", async () => {
+  const old = json({
+    ...store.getState().config,
+    busy: false,
+    history: [...server.history],
+  });
+  let release: (r: Response) => void = () => {};
+  let first = true;
+  server.get = (path) => {
+    if (path !== "config" || !first) return null;
+    first = false;
+    return new Promise((resolve) => (release = resolve));
+  };
+  const loading = store.getState().loadConfig();
+  server.post = () => {
+    release(old);
+    afterChecks(2, () => settleRun(makeTrip("t1", "r1")));
+    return startAndDrop();
+  };
+  await store.getState().revise("delete", { place });
+  await loading;
+  assert.equal(store.getState().run.status, "success");
+  assert.equal(store.getState().trip?.runId, "r1");
+});
+
+test("busy: 로그 없이 끊긴 수정은 처리되지 않았다고 알리고 재시도 전에 다시 확인한다", async () => {
+  server.busy = false;
+  server.post = () => Promise.reject(new TypeError("network"));
+  await store.getState().revise("delete", { place });
+  assert.match(store.getState().run.error ?? "", /처리되지 않았습니다/);
+  save(makeTrip("t1", "r1"));
+  await store.getState().retry();
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
+test("한도를 넘긴 채 깨어나도 그사이 저장된 결과를 한 번은 확인한다", async () => {
+  recovery.limitMs = 20;
+  server.post = startAndDrop;
+  afterChecks(1, () => {
+    // 첫 확인 직후 PC가 한도보다 오래 멈춘 상황
+    const start = Date.now();
+    while (Date.now() - start < 40);
+    settleRun(makeTrip("t1", "r1"));
+  });
+  await store.getState().revise("delete", { place });
+  assert.equal(store.getState().trip?.runId, "r1");
 });

@@ -29,6 +29,9 @@ type TripRequest = {
 };
 /** 결과를 모르는 요청을 서버 기록에서 찾을 때 쓰는 단서. */
 type Pending = { runId?: string; threadId?: string; knownRunIds: string[] };
+/** unknown은 busy가 없는 서버라 실행 중인지 실패했는지 구분할 수 없다는 뜻이다. */
+type Check =
+  { state: "done"; trip: Trip } | { state: "running" | "failed" | "unknown" };
 export type Run = {
   status: "idle" | "streaming" | "success" | "error";
   logs: Log[];
@@ -90,6 +93,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const unknownResult =
   "연결이 끊겨 결과를 확인하지 못했습니다. 다시 시도하면 서버에 저장된 결과가 있는지 먼저 확인합니다.";
+const failedRun = "서버에서 실행이 실패했습니다. 다시 시도하세요.";
+const notProcessed =
+  "연결이 끊겨 요청이 서버에서 처리되지 않았습니다. 다시 시도하세요.";
 const lostThread =
   "세션이 만료되어 이 일정은 더 수정할 수 없습니다. 같은 조건으로 새 일정을 만들 수 있습니다.";
 const isEdit = (request: TripRequest) => request.path !== "travel/generate";
@@ -103,33 +109,52 @@ export const useTripStore = create<Store>()((set, get) => {
   const patchRun = (patch: Partial<Run>) =>
     set(({ run }) => ({ run: { ...run, ...patch } }));
 
-  /** 서버 기록에서 끊긴 요청의 결과를 찾는다. 아직 없으면 undefined. */
-  async function findResult({ runId, threadId, knownRunIds }: Pending) {
-    const config = await fetchConfig();
+  /**
+   * 끊긴 요청이 끝났는지 서버에 묻는다. 서버는 결과를 history에 저장한 뒤 busy를 끄므로,
+   * busy가 false인데 기록이 없으면 실패했거나 서버에 닿지 않은 것이다.
+   */
+  async function check(pending: Pending): Promise<Check> {
+    const { runId, threadId, knownRunIds } = pending;
+    // 요청 전에 출발한 응답을 나눠 쓰면 옛 상태로 판단하게 되므로 항상 새로 묻는다.
+    const config = normalizeConfig(await getJson<ConfigResponse>("config"));
     set({ config, configError: null });
     const done = config.history.find((h) =>
       runId
         ? h.runId === runId
         : h.threadId === threadId && !knownRunIds.includes(h.runId),
     );
-    if (done) return getJson<Trip>(`travel/${done.threadId}`);
+    if (done)
+      return {
+        state: "done",
+        trip: await getJson<Trip>(`travel/${done.threadId}`),
+      };
     // 기록에 이 여행이 아예 없으면 세션이 사라졌는지 확인한다. 사라졌다면 404가 난다.
     if (threadId && !config.history.some((h) => h.threadId === threadId))
       await getJson<Trip>(`travel/${threadId}`);
+    if (config.busy === undefined) return { state: "unknown" };
+    return { state: config.busy ? "running" : "failed" };
   }
 
-  async function waitForResult(pending: Pending, isCurrent: () => boolean) {
+  /** 끝났거나 실패한 것이 확인될 때까지 기다린다. */
+  async function waitForResult(
+    pending: Pending,
+    isCurrent: () => boolean,
+  ): Promise<Check> {
     const deadline = Date.now() + recovery.limitMs;
-    while (isCurrent() && Date.now() < deadline) {
+    while (isCurrent()) {
+      // PC나 탭이 멈췄다 깨어나 한도를 넘겼어도, 그사이 끝난 결과를 한 번은 확인한다.
+      const last = Date.now() >= deadline;
       try {
-        const trip = await findResult(pending);
-        if (trip) return trip;
+        const result = await check(pending);
+        if (result.state === "done" || result.state === "failed") return result;
       } catch (e) {
         // 네트워크가 돌아올 때까지는 계속 확인하고, 세션이 사라졌으면 멈춘다.
         if (isLost(e)) throw e;
       }
+      if (last) break;
       await sleep(recovery.intervalMs);
     }
+    return { state: "unknown" };
   }
 
   async function execute(request: TripRequest, unresolved?: Pending) {
@@ -183,16 +208,31 @@ export const useTripStore = create<Store>()((set, get) => {
       if (e instanceof ApiError && e.status === 401) await get().loadConfig();
     }
 
+    function settle(result: Check, target: Pending) {
+      if (!isCurrent()) return;
+      if (result.state === "done") return finish(result.trip);
+      if (result.state !== "failed")
+        return fail(new Error(unknownResult), target);
+      // 실패한 실행은 바로 다시 보내도 된다. runId가 없으면 요청이 늦게 닿을 수 있어 단서를 남긴다.
+      return target.runId
+        ? fail(new Error(failedRun))
+        : fail(new Error(notProcessed), target);
+    }
+    function cannotCheck(e: unknown, target: Pending) {
+      if (isCurrent())
+        return fail(isLost(e) ? e : new Error(unknownResult), target);
+    }
+
     // 결과를 모르는 요청은 이미 반영됐을 수 있으므로 보내기 전에 먼저 확인한다.
     if (unresolved) {
       try {
-        const trip = await findResult(unresolved);
+        const result = await check(unresolved);
         if (!isCurrent()) return;
-        if (trip) return finish(trip);
+        if (result.state === "done") return finish(result.trip);
+        if (result.state === "running")
+          return settle(await waitForResult(unresolved, isCurrent), unresolved);
       } catch (e) {
-        if (isCurrent())
-          await fail(isLost(e) ? e : new Error(unknownResult), unresolved);
-        return;
+        return cannotCheck(e, unresolved);
       }
       patchRun({ recovering: false });
     }
@@ -225,17 +265,14 @@ export const useTripStore = create<Store>()((set, get) => {
       if (!target.runId && !target.threadId) return fail(e);
       patchRun({ recovering: true, pending: target });
       try {
-        // runId도 받지 못했다면 서버에 닿지 않았을 수 있어 한 번만 확인한다.
-        const trip =
-          target.runId || stillRunning
-            ? await waitForResult(target, isCurrent)
-            : await findResult(target);
-        if (!isCurrent()) return;
-        if (trip) return finish(trip);
-        return fail(new Error(unknownResult), target);
+        let result: Check = { state: "running" };
+        // runId도 받지 못했다면 서버에 닿지 않았을 수 있어 실행 중일 때만 더 기다린다.
+        if (!target.runId && !stillRunning) result = await check(target);
+        if (result.state === "running")
+          result = await waitForResult(target, isCurrent);
+        return settle(result, target);
       } catch (error) {
-        if (isCurrent())
-          await fail(isLost(error) ? error : new Error(unknownResult), target);
+        return cannotCheck(error, target);
       }
     }
   }
