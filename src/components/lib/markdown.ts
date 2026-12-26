@@ -22,14 +22,15 @@ export function tripToMarkdown(
     "",
   ];
   if (mode) lines.push(`> ${mode.title}. ${mode.detail}`, "");
-  if (!trip.isValid)
+  // 되돌린 변경의 오류는 내려받는 일정의 문제가 아니다.
+  if (!trip.isValid && !trip.restored)
     lines.push(
       "## 확인이 필요한 조건",
       "",
       ...trip.validationErrors.map((e) => `- ${e}`),
       "",
     );
-  if (trip.finalResponse) lines.push(trip.finalResponse, "");
+  if (trip.finalResponse && !trip.restored) lines.push(trip.finalResponse, "");
   for (const day of trip.itinerary) {
     lines.push(
       `## ${day.day}일차, ${dateLabel(day.date)}`,

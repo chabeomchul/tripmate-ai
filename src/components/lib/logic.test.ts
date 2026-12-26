@@ -15,7 +15,9 @@ import { describeMode, missingKeyGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
 import { dateLabel, localIso } from "./format";
 import { tripToMarkdown } from "./markdown";
+import { editMoney } from "./money";
 import { readNdjson } from "./ndjson";
+import { restoredReasons, splitQueries } from "./trip-text";
 import { validatePreferences } from "./validate";
 import { readStateDiff, summarizeNodes, upsertLog } from "./workflow";
 
@@ -296,4 +298,46 @@ test("입력 중인 잘못된 날짜에도 표시 함수가 예외를 내지 않
   for (const value of ["", "202701-01-09", "2027-13-40"])
     assert.equal(dateLabel(value), "날짜 미정");
   assert.match(dateLabel("2027-01-15"), /1월 15일/);
+});
+
+test("되돌린 변경: 응답과 검증 오류의 겹치는 사유를 한 번만 보여 준다", () => {
+  assert.deepEqual(
+    restoredReasons({
+      finalResponse:
+        "2회 재조정했지만 조건을 모두 만족하지 못했습니다.\n- 예산 초과 5000원\n예산을 올려 주세요.\n이번 변경은 적용하지 않고 이전 일정을 유지했습니다.",
+      validationErrors: ["예산 초과 5000원", "숙소 누락"],
+    }),
+    [
+      "2회 재조정했지만 조건을 모두 만족하지 못했습니다.",
+      "예산 초과 5000원",
+      "예산을 올려 주세요.",
+      "숙소 누락",
+    ],
+  );
+});
+
+test("검색어: 합쳐진 query를 나누고 중복을 뺀다", () => {
+  assert.deepEqual(splitQueries("제주 맛집 | 실내 전시 | 제주 맛집"), [
+    "제주 맛집",
+    "실내 전시",
+  ]);
+  assert.deepEqual(splitQueries(""), []);
+});
+
+test("금액 입력: 중간을 고쳐도 커서가 같은 숫자 옆에 남는다", () => {
+  // 800,000의 8 뒤에 1을 넣은 직후
+  assert.deepEqual(editMoney("8100,000", 2), {
+    value: 8100000,
+    text: "8,100,000",
+    caret: 3,
+  });
+  // 1,234,567에서 2를 지운 직후
+  assert.deepEqual(editMoney("1,34,567", 2), {
+    value: 134567,
+    text: "134,567",
+    caret: 1,
+  });
+  assert.deepEqual(editMoney("0", 1), { value: 0, text: "", caret: 0 });
+  assert.deepEqual(editMoney("5", 1), { value: 5, text: "5", caret: 1 });
+  assert.equal(editMoney("12345678901", 11).value, 1234567890);
 });

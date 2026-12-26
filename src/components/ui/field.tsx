@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/components/lib/cn";
+import { editMoney } from "@/components/lib/money";
 
 export const controlClass =
   "h-11 w-full min-w-0 rounded-lg border bg-white px-3 text-[15px] text-ink transition-colors placeholder:text-basalt/70 hover:border-sea/50 aria-invalid:border-danger disabled:bg-foam disabled:text-basalt";
@@ -65,9 +66,16 @@ export function MoneyInput({ id, value, onChange, invalid }: MoneyProps) {
         aria-describedby={`${id}-note`}
         value={value ? value.toLocaleString("ko-KR") : ""}
         placeholder="0"
-        onChange={(e) =>
-          onChange(Number(e.target.value.replace(/\D/g, "").slice(0, 10)))
-        }
+        onChange={({ target }) => {
+          const next = editMoney(
+            target.value,
+            target.selectionStart ?? target.value.length,
+          );
+          onChange(next.value);
+          // React가 같은 값을 다시 쓰지 않도록 먼저 맞춰 두면 커서가 끝으로 튀지 않는다.
+          target.value = next.text;
+          target.setSelectionRange(next.caret, next.caret);
+        }}
       />
       <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-basalt">
         원
