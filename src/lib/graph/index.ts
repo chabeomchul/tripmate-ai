@@ -12,11 +12,11 @@ function afterValidation(state: State): Route {
   if (retryCount < max)
     return {
       nextNode: "reviseItinerary",
-      reason: `검증 실패, 재시도 ${retryCount}/${max}회 사용`,
+      reason: `검증 실패, 재조정 ${retryCount}/${max}회 사용`,
     };
   return {
     nextNode: "requestUserAdjustment",
-    reason: `재시도 한도 ${max}회를 모두 사용`,
+    reason: `재조정 한도 ${max}회를 모두 사용`,
   };
 }
 const to =

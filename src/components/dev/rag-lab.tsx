@@ -5,6 +5,7 @@ import type { Category, Hit, SearchResult, Trip } from "@/types";
 import { errorMessage, postJson } from "@/hooks/api";
 import { cn } from "@/components/lib/cn";
 import { categoryLabels, durationLabel } from "@/components/lib/format";
+import { llmPlanned, withSession } from "@/components/lib/workflow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Segmented } from "@/components/ui/field";
@@ -21,6 +22,7 @@ export function RagLab() {
   const trip = useTripStore((s) => s.trip);
   const configured = useTripStore((s) => s.config?.configured);
   const mockSearch = useTripStore((s) => s.config?.mockSearch);
+  const loadConfig = useTripStore((s) => s.loadConfig);
   const [query, setQuery] = useState("비 오는 날 아이와 가기 좋은 실내 체험");
   const [topK, setTopK] = useState(10);
   const [threshold, setThreshold] = useState(0);
@@ -40,15 +42,19 @@ export function RagLab() {
     setSource("lab");
     const started = performance.now();
     try {
-      const result = await postJson<SearchResult>("search", {
-        query: query.trim(),
-        topK,
-        threshold,
-        indoorOnly,
-        rainOnly,
-        preferFree,
-        ...(category && { category }),
-      });
+      const result = await withSession(
+        () =>
+          postJson<SearchResult>("search", {
+            query: query.trim(),
+            topK,
+            threshold,
+            indoorOnly,
+            rainOnly,
+            preferFree,
+            ...(category && { category }),
+          }),
+        loadConfig,
+      );
       setOutcome({ result, elapsedMs: performance.now() - started });
     } catch (e) {
       setOutcome(null);
@@ -239,17 +245,21 @@ function SearchReport({
   );
   if (trip?.hotel) used.add(trip.hotel.id);
   const expanded = result.queries.filter((q) => q !== result.query);
+  // 일정의 search는 그래프가 여러 검색을 합친 값이라 query를 원문으로 보여 주지 않는다.
+  const total = fromTrip ? " (누적)" : "";
+  const sentToLlm = !!trip && llmPlanned(trip);
+  const contextLabel = sentToLlm ? "LLM에 전달" : "계획 후보(context)";
   return (
     <div className="space-y-8">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
         <Stat label="원문 검색 (raw)" value={`${result.raw.length}건`} />
         <Stat label="최종 결과 (hits)" value={`${result.hits.length}건`} />
         <Stat
-          label="캐시 재사용"
+          label={"캐시 재사용" + total}
           value={mockSearch ? "사용 안 함" : `${result.cacheHits}건`}
         />
         <Stat
-          label="새 임베딩"
+          label={"새 임베딩" + total}
           value={mockSearch ? "사용 안 함" : `${result.embedded}건`}
         />
         <Stat
@@ -261,21 +271,33 @@ function SearchReport({
       </dl>
 
       <section>
-        <h3 className="font-bold">검색에 쓴 질의</h3>
-        <dl className="mt-2 space-y-2 rounded-xl bg-foam p-4 text-[15px]">
-          <div>
-            <dt className="text-sm text-basalt">원문</dt>
-            <dd className="font-semibold">{result.query}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-basalt">확장 질의</dt>
-            {expanded.length ? (
-              expanded.map((q) => <dd key={q}>{q}</dd>)
+        <h3 className="font-bold">
+          {fromTrip ? "여러 검색을 합친 결과" : "검색에 쓴 질의"}
+        </h3>
+        {fromTrip ? (
+          <ul className="mt-2 space-y-1 rounded-xl bg-foam p-4 text-[15px]">
+            {result.queries.length ? (
+              result.queries.map((q) => <li key={q}>{q}</li>)
             ) : (
-              <dd>확장하지 않았습니다.</dd>
+              <li>실행한 질의 기록이 없습니다.</li>
             )}
-          </div>
-        </dl>
+          </ul>
+        ) : (
+          <dl className="mt-2 space-y-2 rounded-xl bg-foam p-4 text-[15px]">
+            <div>
+              <dt className="text-sm text-basalt">원문</dt>
+              <dd className="font-semibold">{result.query}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-basalt">확장 질의</dt>
+              {expanded.length ? (
+                expanded.map((q) => <dd key={q}>{q}</dd>)
+              ) : (
+                <dd>확장하지 않았습니다.</dd>
+              )}
+            </div>
+          </dl>
+        )}
       </section>
 
       <section>
@@ -294,9 +316,11 @@ function SearchReport({
           />
         </div>
         <p className="mt-2 text-sm text-basalt">
-          {view === "raw"
-            ? "원문 질의만으로 찾은 벡터 검색 결과입니다. 필터와 재정렬을 적용하기 전입니다."
-            : "질의 확장, 필터, 임계값과 재정렬을 적용한 결과입니다. 최종 점수는 유사도에 조건별 가산점을 더한 값이라 1을 넘을 수 있습니다."}
+          {view === "raw" && fromTrip
+            ? "각 검색의 원문 질의로 찾은 결과를 합친 것입니다. 필터와 재정렬을 적용하기 전입니다."
+            : view === "raw"
+              ? "원문 질의만으로 찾은 벡터 검색 결과입니다. 필터와 재정렬을 적용하기 전입니다."
+              : "질의 확장, 필터, 임계값과 재정렬을 적용한 결과입니다. 최종 점수는 유사도에 조건별 가산점을 더한 값이라 1을 넘을 수 있습니다."}
         </p>
         <HitTable
           result={result}
@@ -304,6 +328,7 @@ function SearchReport({
           context={context}
           used={used}
           hasTrip={!!trip}
+          contextLabel={contextLabel}
         />
       </section>
 
@@ -313,6 +338,7 @@ function SearchReport({
         context={context}
         used={used}
         fromTrip={fromTrip}
+        sentToLlm={sentToLlm}
       />
     </div>
   );
@@ -333,8 +359,16 @@ type TableProps = {
   context: Set<string>;
   used: Set<string>;
   hasTrip: boolean;
+  contextLabel: string;
 };
-function HitTable({ result, view, context, used, hasTrip }: TableProps) {
+function HitTable({
+  result,
+  view,
+  context,
+  used,
+  hasTrip,
+  contextLabel,
+}: TableProps) {
   const [opened, setOpened] = useState<string | null>(null);
   const rows = result[view];
   const other = view === "raw" ? result.hits : result.raw;
@@ -427,7 +461,9 @@ function HitTable({ result, view, context, used, hasTrip }: TableProps) {
                     )}
                   </td>
                   <td className="space-y-1 px-4 py-3">
-                    {context.has(id) && <Badge tone="sea">LLM에 전달</Badge>}{" "}
+                    {context.has(id) && (
+                      <Badge tone="sea">{contextLabel}</Badge>
+                    )}{" "}
                     {used.has(id) && <Badge tone="lagoon">일정에 사용</Badge>}
                     {!context.has(id) && !used.has(id) && (
                       <span className="text-basalt">
@@ -487,15 +523,27 @@ function ScoreBar({
 type CompareProps = Omit<ReportProps, "mockSearch" | "elapsedMs"> & {
   context: Set<string>;
   used: Set<string>;
+  sentToLlm: boolean;
 };
-/** 검색 결과 → LLM에 전달한 후보 → 실제 일정으로 좁혀지는 과정을 ID로 확인한다. */
-function IdComparison({ result, trip, context, used, fromTrip }: CompareProps) {
+/** 검색 결과 → 계획 후보(context) → 실제 일정으로 좁혀지는 과정을 ID로 확인한다. */
+function IdComparison({
+  result,
+  trip,
+  context,
+  used,
+  fromTrip,
+  sentToLlm,
+}: CompareProps) {
+  const candidates = sentToLlm ? "LLM에 전달한 context" : "계획 후보(context)";
+  const heading = sentToLlm
+    ? "LLM 전달 ID와 사용 ID 비교"
+    : "계획 후보 ID와 사용 ID 비교";
   if (!trip)
     return (
       <section>
-        <h3 className="font-bold">LLM 전달 ID와 사용 ID 비교</h3>
+        <h3 className="font-bold">{heading}</h3>
         <p className="mt-2 text-basalt">
-          일정을 만들면 LLM에 전달한 장소와 실제로 쓴 장소를 여기서 비교합니다.
+          일정을 만들면 계획 후보 장소와 실제로 쓴 장소를 여기서 비교합니다.
         </p>
       </section>
     );
@@ -514,12 +562,12 @@ function IdComparison({ result, trip, context, used, fromTrip }: CompareProps) {
   const outside = [...used].filter((id) => !context.has(id));
   const columns = [
     { title: "최종 검색 결과", ids: [...hits] },
-    { title: "LLM에 전달한 context", ids: [...context] },
+    { title: candidates, ids: [...context] },
     { title: "일정에 사용", ids: [...used] },
   ];
   return (
     <section>
-      <h3 className="font-bold">LLM 전달 ID와 사용 ID 비교</h3>
+      <h3 className="font-bold">{heading}</h3>
       {!fromTrip && (
         <p className="mt-1 text-sm text-basalt">
           왼쪽은 실험실 검색, 나머지는 현재 일정의 값입니다. 같은 실행끼리
@@ -564,7 +612,7 @@ function IdComparison({ result, trip, context, used, fromTrip }: CompareProps) {
       >
         {outside.length
           ? `context에 없는 장소가 일정에 있습니다: ${outside.join(", ")}`
-          : "일정에 쓴 장소가 모두 LLM에 전달한 context 안에 있습니다."}
+          : `일정에 쓴 장소가 모두 ${candidates} 안에 있습니다.`}
       </p>
     </section>
   );

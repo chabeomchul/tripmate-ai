@@ -9,7 +9,7 @@ import {
   type Trip,
 } from "@/types";
 import { budget } from "@/lib/engine";
-import { streamTrip } from "@/hooks/api";
+import { ApiError, streamTrip } from "@/hooks/api";
 import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { describeMode, missingKeyGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
@@ -19,7 +19,16 @@ import { editMoney } from "./money";
 import { readNdjson } from "./ndjson";
 import { restoredReasons, splitQueries } from "./trip-text";
 import { validatePreferences } from "./validate";
-import { readStateDiff, summarizeNodes, upsertLog } from "./workflow";
+import {
+  displayStatus,
+  llmPlanned,
+  nodeLabel,
+  readStateDiff,
+  roundLabel,
+  summarizeNodes,
+  upsertLog,
+  withSession,
+} from "./workflow";
 
 const place = (id: string, name = id): Place => ({
   id,
@@ -340,4 +349,63 @@ test("금액 입력: 중간을 고쳐도 커서가 같은 숫자 옆에 남는�
   assert.deepEqual(editMoney("0", 1), { value: 0, text: "", caret: 0 });
   assert.deepEqual(editMoney("5", 1), { value: 5, text: "5", caret: 1 });
   assert.equal(editMoney("12345678901", 11).value, 1234567890);
+});
+
+test("끊긴 실행의 running 노드는 수신 중단으로 표시한다", () => {
+  assert.equal(displayStatus("running", true), "stopped");
+  assert.equal(displayStatus("running", false), "running");
+  assert.equal(displayStatus("success", true), "success");
+  assert.equal(displayStatus(undefined, true), undefined);
+});
+
+test("그래프 종료 노드와 재조정 회차를 읽을 수 있게 적는다", () => {
+  assert.equal(nodeLabel("__end__"), "종료");
+  assert.equal(roundLabel(0), "");
+  assert.equal(roundLabel(2), "재조정 2회차");
+});
+
+test("LLM 문구는 실제 LLM이 일정 초안을 만든 로그가 있을 때만 쓴다", () => {
+  const usage = { input: 10, output: 5, total: 15 };
+  const run = (patch: Partial<Log>, restored = false) =>
+    llmPlanned({
+      restored,
+      executionLogs: [
+        log({ nodeName: "generateItinerary", status: "success", ...patch }),
+      ],
+    });
+  assert.equal(run({ tokenUsage: usage }), true);
+  // Mock이나 재계획 없는 실행에는 토큰 기록이 없다.
+  assert.equal(run({}), false);
+  assert.equal(run({ status: "error", tokenUsage: usage }), false);
+  assert.equal(run({ nodeName: "parseRequest", tokenUsage: usage }), false);
+  // 이전 일정을 복원했다면 context는 이번에 LLM에 보낸 값이 아니다.
+  assert.equal(run({ tokenUsage: usage }, true), false);
+});
+
+test("401이면 세션을 다시 받고 한 번만 재시도한다", async () => {
+  let renewed = 0;
+  const renew = async () => void renewed++;
+  let calls = 0;
+  const once = async () => {
+    if (++calls === 1) throw new ApiError("만료", 401);
+    return "ok";
+  };
+  assert.equal(await withSession(once, renew), "ok");
+  assert.deepEqual([calls, renewed], [2, 1]);
+
+  calls = 0;
+  const always = async () => {
+    calls++;
+    throw new ApiError("만료", 401);
+  };
+  await assert.rejects(withSession(always, renew), /만료/);
+  assert.equal(calls, 2);
+
+  calls = 0;
+  const other = async () => {
+    calls++;
+    throw new ApiError("오류", 502);
+  };
+  await assert.rejects(withSession(other, renew), /오류/);
+  assert.equal(calls, 1);
 });

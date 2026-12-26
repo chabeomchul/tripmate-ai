@@ -1,6 +1,6 @@
 "use client";
 import "@xyflow/react/dist/style.css";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Background,
   Controls,
@@ -8,6 +8,7 @@ import {
   MarkerType,
   Position,
   ReactFlow,
+  useNodesState,
   type Edge,
   type Node,
   type NodeProps,
@@ -16,16 +17,19 @@ import { nodes as nodeNames, type Log } from "@/types";
 import { cn } from "@/components/lib/cn";
 import { durationLabel } from "@/components/lib/format";
 import {
+  displayStatus,
   nodeLabel,
+  roundLabel,
+  stoppedLabel,
   summarizeNodes,
   type NodeState,
 } from "@/components/lib/workflow";
-import { StatusIcon } from "@/components/trip/run-progress";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { buildEdges, narrow, wide } from "./graph-layout";
+import { RunStatusIcon } from "./run-status-icon";
 
 type StepNode = Node<
-  { name: string; state?: NodeState; active: boolean },
+  { name: string; state?: NodeState; active: boolean; failed: boolean },
   "step"
 >;
 
@@ -41,10 +45,12 @@ const borders = {
   success: "border-lagoon bg-white",
   warning: "border-tewak bg-tewak-soft",
   error: "border-danger bg-danger-soft",
+  stopped: "border-dashed border-basalt bg-white",
 };
 
-function StepNodeView({ data: { name, state, active } }: NodeProps<StepNode>) {
-  const status = state?.latest.status;
+function StepNodeView({ data }: NodeProps<StepNode>) {
+  const { name, state, active, failed } = data;
+  const status = displayStatus(state?.latest.status, failed);
   return (
     <div
       className={cn(
@@ -72,18 +78,20 @@ function StepNodeView({ data: { name, state, active } }: NodeProps<StepNode>) {
         </span>
       ))}
       <div className="flex items-center gap-2">
-        <StatusIcon status={status} />
+        <RunStatusIcon status={status} />
         <span className="font-bold">{nodeLabel(name)}</span>
       </div>
       <p className="truncate text-xs text-basalt">{name}</p>
       <p className="text-xs tabular-nums">
         {!state
           ? "실행 기록 없음"
-          : status === "running"
-            ? "실행 중"
-            : durationLabel(state.totalMs)}
+          : status === "stopped"
+            ? stoppedLabel
+            : status === "running"
+              ? "실행 중"
+              : durationLabel(state.totalMs)}
         {state && state.executions > 1 && `, ${state.executions}번 실행`}
-        {state && state.retries > 0 && `, 재시도 ${state.retries}`}
+        {state && state.retries > 0 && `, ${roundLabel(state.retries)}`}
       </p>
     </div>
   );
@@ -93,13 +101,20 @@ const nodeTypes = { step: StepNodeView };
 type GraphProps = {
   logs: Log[];
   selected: string | null;
+  /** 실행이 오류로 끝나 running 노드의 결과를 알 수 없는 상태 */
+  failed: boolean;
   onSelect: (name: string) => void;
 };
-export function WorkflowGraph({ logs, selected, onSelect }: GraphProps) {
+export function WorkflowGraph({
+  logs,
+  selected,
+  failed,
+  onSelect,
+}: GraphProps) {
   const isNarrow = useMediaQuery("(max-width: 767px)");
   const positions = isNarrow ? narrow : wide;
 
-  const nodes = useMemo<StepNode[]>(() => {
+  const derived = useMemo<StepNode[]>(() => {
     const states = summarizeNodes(logs);
     return nodeNames
       .filter((name) => positions[name])
@@ -107,13 +122,34 @@ export function WorkflowGraph({ logs, selected, onSelect }: GraphProps) {
         id: name,
         type: "step",
         position: positions[name],
-        data: { name, state: states.get(name), active: name === selected },
+        data: {
+          name,
+          state: states.get(name),
+          active: name === selected,
+          failed,
+        },
+        selected: name === selected,
         ariaLabel: `${nodeLabel(name)} 노드`,
       }));
-  }, [logs, positions, selected]);
+  }, [logs, positions, selected, failed]);
+
+  // React Flow가 잰 크기(measured)를 지키면서 로그에서 만든 값만 덮어쓴다.
+  const [nodes, setNodes, onNodesChange] = useNodesState<StepNode>(derived);
+  const [applied, setApplied] = useState(derived);
+  if (applied !== derived) {
+    setApplied(derived);
+    setNodes((current) =>
+      derived.map((node) => ({
+        ...current.find((c) => c.id === node.id),
+        ...node,
+      })),
+    );
+  }
 
   const edges = useMemo<Edge[]>(() => {
-    const running = logs.findLast((l) => l.status === "running")?.nodeName;
+    const running = failed
+      ? undefined
+      : logs.findLast((l) => l.status === "running")?.nodeName;
     return buildEdges(logs, positions).map((e) => {
       const color = e.taken ? "#0a8f86" : "#a9bfc6";
       return {
@@ -129,7 +165,7 @@ export function WorkflowGraph({ logs, selected, onSelect }: GraphProps) {
         markerEnd: { type: MarkerType.ArrowClosed, color },
       };
     });
-  }, [logs, positions]);
+  }, [logs, positions, failed]);
 
   return (
     <div className="h-[720px] overflow-hidden rounded-2xl border bg-foam md:h-[580px]">
@@ -139,9 +175,16 @@ export function WorkflowGraph({ logs, selected, onSelect }: GraphProps) {
         edges={edges}
         nodeTypes={nodeTypes}
         onNodeClick={(_, node) => onSelect(node.id)}
-        onSelectionChange={({ nodes: [node] }) => {
-          // 키보드(Tab, Enter)로 고른 노드도 같은 상세 화면을 연다.
-          if (node && node.id !== selected) onSelect(node.id);
+        onNodesChange={(changes) => {
+          onNodesChange(changes);
+          // 키보드(Tab 후 Enter, Space)로 고른 노드도 같은 상세 화면을 연다.
+          for (const change of changes)
+            if (
+              change.type === "select" &&
+              change.selected &&
+              change.id !== selected
+            )
+              onSelect(change.id);
         }}
         nodesDraggable={false}
         nodesConnectable={false}
