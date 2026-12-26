@@ -23,6 +23,11 @@ import {
   minutesLabel,
   won,
 } from "@/components/lib/format";
+import {
+  dayStartTime,
+  spareLabel,
+  spareTimes,
+} from "@/components/lib/spare-time";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
@@ -53,7 +58,7 @@ export function Timeline({ trip }: { trip: Trip }) {
   const base = hotel?.name ?? p.startLocation;
   const from = first ? p.startLocation : base;
   const to = last ? p.endLocation : base;
-  const start = first && p.arrival > p.dayStart ? p.arrival : p.dayStart;
+  const spare = spareTimes(day, p);
 
   return (
     <>
@@ -72,16 +77,21 @@ export function Timeline({ trip }: { trip: Trip }) {
       <TabPanel id="day" value={String(day.day)}>
         <h3 className="mt-5 text-xl font-bold">{dateLabel(day.date)}</h3>
         <ol className="mt-4">
-          <Endpoint time={start} name={`${from}에서 출발`} />
-          {day.visits.map((v) => (
+          <Endpoint time={dayStartTime(day, p)} name={`${from}에서 출발`} />
+          {day.visits.map((v, i) => (
             <VisitItem
               key={v.place.id}
               visit={v}
+              spare={spare.visits[i]}
               locked={trip.lockedPlaceIds.includes(v.place.id)}
               mode={p.transportation}
             />
           ))}
-          <Travel minutes={day.endTravelMinutes} mode={p.transportation} />
+          <Travel
+            minutes={day.endTravelMinutes}
+            spare={spare.end}
+            mode={p.transportation}
+          />
           <Endpoint time={day.endArrival} name={`${to} 도착`} end />
         </ol>
       </TabPanel>
@@ -130,7 +140,9 @@ function Endpoint({
   );
 }
 
-function Travel({ minutes, mode }: { minutes: number; mode: string }) {
+type TravelProps = { minutes: number; spare: number; mode: string };
+function Travel({ minutes, spare, mode }: TravelProps) {
+  const label = spareLabel(spare);
   return (
     <li className={row}>
       <span />
@@ -139,13 +151,21 @@ function Travel({ minutes, mode }: { minutes: number; mode: string }) {
       </span>
       <span className="py-3 text-sm text-basalt">
         {mode} 약 {minutesLabel(minutes)} (추정)
+        {label && (
+          <span className="mt-0.5 block font-semibold text-ink">{label}</span>
+        )}
       </span>
     </li>
   );
 }
 
-type VisitProps = { visit: Visit; locked: boolean; mode: string };
-function VisitItem({ visit, locked, mode }: VisitProps) {
+type VisitProps = {
+  visit: Visit;
+  spare: number;
+  locked: boolean;
+  mode: string;
+};
+function VisitItem({ visit, spare, locked, mode }: VisitProps) {
   const revise = useTripStore((s) => s.revise);
   const busy = useTripStore((s) => s.run.status === "streaming");
   const { place } = visit;
@@ -155,7 +175,7 @@ function VisitItem({ visit, locked, mode }: VisitProps) {
     : undefined;
   return (
     <>
-      <Travel minutes={visit.travelMinutes} mode={mode} />
+      <Travel minutes={visit.travelMinutes} spare={spare} mode={mode} />
       <li className={row}>
         <span className="pt-3.5 text-right tabular-nums">
           <span className="block text-[15px] font-bold">{visit.arrival}</span>
