@@ -33,9 +33,14 @@ export function toDocument(place: Place) {
 type Options = {
   places: Place[];
   embeddings: EmbeddingsInterface;
-  model: string;
+  model: string; // 화면에 보여 줄 모델 이름
+  cacheKey?: string; // 벡터 값을 결정하는 설정 전체. 생략하면 model과 같다.
   cacheDir?: string; // 없으면 디스크에 저장하지 않는다(Mock).
 };
+
+// 모델마다 폴더를 나눠, 한 모델의 캐시 정리가 다른 모델의 벡터를 지우지 않게 한다.
+export const cacheDirFor = (root: string, cacheKey: string) =>
+  path.join(root, createHash("sha256").update(cacheKey).digest("hex").slice(0, 16));
 
 export class RagIndex {
   private pending?: Promise<{ cacheHits: number; embedded: number }>;
@@ -59,11 +64,13 @@ export class RagIndex {
   }
 
   private async build() {
-    const { places, embeddings, model, cacheDir } = this.options;
+    const { places, embeddings, model, cacheKey = model, cacheDir } = this.options;
+    // 로컬 모델은 캐시된 벡터만 있어도 질문 임베딩에 필요하므로 여기서 준비한다.
+    await (embeddings as { ready?: () => Promise<void> }).ready?.();
     const documents = places.map(toDocument);
-    // 모델명을 해시에 포함하므로 모델이 바뀌면 기존 벡터는 자동으로 무효화된다.
+    // 임베딩 설정을 해시에 포함하므로 모델·양자화·접두사가 바뀌면 기존 벡터는 자동으로 무효화된다.
     const keys = documents.map((d) =>
-      createHash("sha256").update(JSON.stringify([model, d.pageContent])).digest("hex"),
+      createHash("sha256").update(JSON.stringify([cacheKey, d.pageContent])).digest("hex"),
     );
     if (cacheDir) await mkdir(cacheDir, { recursive: true });
     const vectors = await Promise.all(keys.map((key) => this.read(key)));

@@ -3,7 +3,8 @@ import type { Document } from "@langchain/core/documents";
 import { OpenAIEmbeddings } from "@langchain/openai";
 import { categories, type Hit, type Place, type SearchOptions, type SearchResult } from "@/types";
 import { config } from "@/lib/config";
-import { RagIndex } from "./indexer";
+import { RagIndex, cacheDirFor } from "./indexer";
+import { LocalEmbeddings, localCacheKey, localSpec } from "./local";
 import { MockEmbeddings } from "./mock";
 import { places } from "./places";
 import { expand, mentions, quotas, score, select } from "./rank";
@@ -12,26 +13,36 @@ import { ScoredRetriever, type Filter } from "./store";
 export { places };
 
 // 개발 서버가 모듈을 다시 읽어도 색인을 재사용한다.
-const shared = globalThis as typeof globalThis & { tripRag?: Map<string, RagIndex> };
-const indexes = (shared.tripRag ??= new Map<string, RagIndex>());
+const shared = globalThis as typeof globalThis & {
+  tripRag?: Map<string, ReturnType<typeof create>>;
+};
+const indexes = (shared.tripRag ??= new Map<string, ReturnType<typeof create>>());
+
+function create(kind: "mock" | "local" | "openai", model: string) {
+  if (kind === "mock")
+    return { index: new RagIndex({ places, model, embeddings: new MockEmbeddings() }), bonusScale: 1 };
+  const root = path.join(process.cwd(), ".cache", "embeddings");
+  const spec = kind === "local" ? localSpec(model) : undefined;
+  const cacheKey = spec ? localCacheKey(spec) : JSON.stringify(["openai", model]);
+  const embeddings = spec
+    ? new LocalEmbeddings(spec)
+    : new OpenAIEmbeddings({ model, apiKey: process.env.OPENAI_API_KEY });
+  return {
+    index: new RagIndex({ places, model, cacheKey, embeddings, cacheDir: cacheDirFor(root, cacheKey) }),
+    bonusScale: spec?.bonusScale ?? 1,
+  };
+}
 
 function current() {
-  const { mockSearch: mock, configured, embedding } = config();
-  // 키가 없을 때 조용히 Mock으로 바꾸지 않는다. Mock은 명시적으로 켠 경우에만 사용한다.
-  if (!configured) throw new Error("OPENAI_API_KEY가 설정되지 않았습니다.");
-  let index = indexes.get(embedding);
-  if (!index) {
-    index = new RagIndex({
-      places,
-      model: embedding,
-      embeddings: mock
-        ? new MockEmbeddings()
-        : new OpenAIEmbeddings({ model: embedding, apiKey: process.env.OPENAI_API_KEY }),
-      cacheDir: mock ? undefined : path.join(process.cwd(), ".cache", "embeddings"),
-    });
-    indexes.set(embedding, index);
-  }
-  return { index, mock };
+  const { embeddingProvider: kind, embedding } = config();
+  // 설정이 틀리거나 키가 없을 때 조용히 Mock으로 바꾸지 않는다. Mock은 명시적으로 켠 경우에만 쓴다.
+  if (kind === "unknown") throw new Error("EMBEDDING_PROVIDER 값은 local 또는 openai여야 합니다.");
+  if (kind === "openai" && !process.env.OPENAI_API_KEY?.trim())
+    throw new Error("OPENAI_API_KEY가 설정되지 않았습니다.");
+  const key = `${kind}:${embedding}`;
+  let entry = indexes.get(key);
+  if (!entry) indexes.set(key, (entry = create(kind, embedding)));
+  return { ...entry, mock: kind === "mock" };
 }
 
 export async function ensureIndex(): Promise<{ cacheHits: number; embedded: number; model: string }> {
@@ -53,7 +64,7 @@ function toHit(doc: Document): Hit {
 
 export async function search(opts: SearchOptions): Promise<SearchResult> {
   const stats = await ensureIndex();
-  const { index } = current();
+  const { index, bonusScale } = current();
   const topK = limit(opts.topK);
   const queries = expand(opts);
   await index.queries.prime(queries);
@@ -97,7 +108,7 @@ export async function search(opts: SearchOptions): Promise<SearchResult> {
   if (found.size < topK) await retrieve(topK, allowed);
 
   const ranked = [...found.values()]
-    .map((hit) => ({ ...hit, score: score(hit.place, hit.similarity, opts) }))
+    .map((hit) => ({ ...hit, score: score(hit.place, hit.similarity, opts, bonusScale) }))
     .sort((a, b) => b.score - a.score || a.place.id.localeCompare(b.place.id));
 
   return { query: opts.query, queries, raw, hits: select(ranked, topK, opts), ...stats };
