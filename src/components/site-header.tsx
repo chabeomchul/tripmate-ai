@@ -85,7 +85,7 @@ function TripHistory() {
         <span className="max-sm:sr-only">지난 일정</span>
         <ChevronDown className="size-4 max-sm:hidden" aria-hidden />
       </summary>
-      <ul className="absolute right-0 mt-1 max-h-80 w-72 overflow-y-auto rounded-xl border bg-white p-1.5 shadow-panel max-sm:-right-28">
+      <ul className="absolute right-0 mt-1 max-h-80 w-72 overflow-y-auto rounded-xl border bg-white p-1.5 shadow-panel max-sm:fixed max-sm:inset-x-4 max-sm:top-17 max-sm:w-auto">
         {threads.map((h) => (
           <li key={h.runId}>
             <button

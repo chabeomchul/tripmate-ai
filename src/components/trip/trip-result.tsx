@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { days, type Trip } from "@/types";
 import { dateLabel, peopleLabel, won } from "@/components/lib/format";
@@ -8,6 +8,7 @@ import { tripToMarkdown } from "@/components/lib/markdown";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
+import { restoredReasons } from "@/components/lib/trip-text";
 import { useTripStore } from "@/stores/trip-store";
 import { BudgetPanel } from "./budget-panel";
 import { ChatPanel } from "./chat-panel";
@@ -66,23 +67,7 @@ export function TripResult({ trip }: { trip: Trip }) {
         </Button>
       </div>
 
-      {!trip.isValid && (
-        <Notice
-          tone="warning"
-          className="mt-6"
-          title="아직 맞추지 못한 조건이 있습니다"
-        >
-          <ul className="mt-1 list-disc pl-5">
-            {trip.validationErrors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-          <p className="mt-1.5">
-            예산이나 시간을 조정해 다시 만들거나, 채팅으로 바꿀 점을 알려
-            주세요.
-          </p>
-        </Notice>
-      )}
+      <ResultNotice trip={trip} />
 
       <dl className="mt-6 grid grid-cols-2 gap-y-5 rounded-2xl bg-shallow p-5 sm:p-7 lg:grid-cols-4">
         <Summary label="예상 비용" value={won(b.total)} />
@@ -118,11 +103,62 @@ export function TripResult({ trip }: { trip: Trip }) {
             {tab === "compare" && <ComparePanel trip={trip} />}
             {tab === "evidence" && <EvidencePanel trip={trip} />}
           </TabPanel>
-          <RunStatusBar />
         </div>
         <ChatPanel onCompare={() => setTab("compare")} />
       </div>
+      <RunStatusBar />
     </section>
+  );
+}
+
+/** 거절된 변경의 사유와, 지금 보이는 일정 자체의 문제를 구분해 알린다. */
+function ResultNotice({ trip }: { trip: Trip }) {
+  const path = useTripStore((s) => s.run.request?.path);
+  const box = useRef<HTMLDivElement>(null);
+  const { restored, runId } = trip;
+
+  // 장소 버튼은 알림에서 멀리 떨어져 있어, 거절되면 알림으로 데려간다.
+  // 채팅에서는 대화 안에 같은 답이 보이므로 읽던 자리를 지킨다.
+  useEffect(() => {
+    if (restored && path === "travel/revise")
+      box.current?.scrollIntoView({ block: "center" });
+  }, [restored, runId, path]);
+
+  return (
+    <div ref={box} role="status">
+      {restored ? (
+        <Notice
+          tone="warning"
+          className="mt-6"
+          title="변경을 적용하지 않았습니다"
+        >
+          <p>이전 일정을 그대로 유지했습니다. 적용하지 못한 이유:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {restoredReasons(trip).map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </Notice>
+      ) : (
+        !trip.isValid && (
+          <Notice
+            tone="warning"
+            className="mt-6"
+            title="아직 맞추지 못한 조건이 있습니다"
+          >
+            <ul className="mt-1 list-disc pl-5">
+              {trip.validationErrors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+            <p className="mt-1.5">
+              예산이나 시간을 조정해 다시 만들거나, 채팅으로 바꿀 점을 알려
+              주세요.
+            </p>
+          </Notice>
+        )
+      )}
+    </div>
   );
 }
 

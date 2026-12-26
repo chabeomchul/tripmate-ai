@@ -123,6 +123,7 @@ export function TripForm() {
             max="9999-12-31"
             value={p.startDate}
             aria-invalid={!!errors.startDate}
+            aria-describedby="trip-startDate-note"
             onChange={(e) => {
               const startDate = e.target.value;
               set({
@@ -208,7 +209,10 @@ export function TripForm() {
           className="md:col-span-6 lg:col-span-2"
         />
 
-        <fieldset className="min-w-0 md:col-span-6">
+        <fieldset
+          className="min-w-0 md:col-span-6"
+          aria-describedby="trip-interests-note"
+        >
           <legend className="mb-2 text-sm font-semibold">
             무엇을 좋아하세요?
             <span className="ml-2 font-normal text-basalt">
@@ -229,6 +233,8 @@ export function TripForm() {
                     type="checkbox"
                     className="sr-only"
                     checked={checked}
+                    aria-invalid={!!errors.interests}
+                    aria-describedby="trip-interests-note"
                     onChange={() =>
                       set({
                         interests: checked
@@ -244,7 +250,9 @@ export function TripForm() {
             })}
           </div>
           {errors.interests && (
-            <p className="mt-1.5 text-sm text-danger">{errors.interests}</p>
+            <p id="trip-interests-note" className="mt-1.5 text-sm text-danger">
+              {errors.interests}
+            </p>
           )}
         </fieldset>
 
@@ -259,6 +267,8 @@ export function TripForm() {
             rows={2}
             maxLength={1000}
             value={p.notes}
+            aria-invalid={!!errors.notes}
+            aria-describedby="trip-notes-note"
             placeholder="예: 부모님과 함께라 많이 걷지 않았으면 해요. 비가 오면 실내 위주로 부탁해요."
             className={cn(controlClass, "h-auto min-h-20 py-2.5")}
             onChange={(e) => set({ notes: e.target.value })}
@@ -378,7 +388,7 @@ function TimeSection({ open, setOpen, errors }: SectionProps) {
         maxLength={60}
         value={p[key]}
         aria-invalid={!!errors[key]}
-        aria-describedby="trip-location-note"
+        aria-describedby={`trip-${key}-note trip-location-note`}
         onChange={(e) => set({ [key]: e.target.value })}
       />
     </Field>
@@ -457,6 +467,8 @@ function CostSection({ open, setOpen, errors }: SectionProps) {
             id="trip-accommodation"
             maxLength={50}
             value={p.accommodation}
+            aria-invalid={!!errors.accommodation}
+            aria-describedby="trip-accommodation-note"
             placeholder={
               p.hotelBooked
                 ? "예: 서귀포 바다 호텔"
@@ -467,7 +479,10 @@ function CostSection({ open, setOpen, errors }: SectionProps) {
         </Field>
         <Checkbox
           checked={p.hotelBooked}
-          onChange={(hotelBooked) => set({ hotelBooked })}
+          onChange={(hotelBooked) =>
+            // 숨은 칸에 남은 금액이 입력 검사를 막지 않도록 비운다.
+            set({ hotelBooked, ...(!hotelBooked && { hotelPaid: 0 }) })
+          }
         >
           이미 예약했어요
         </Checkbox>
@@ -504,7 +519,12 @@ function CostSection({ open, setOpen, errors }: SectionProps) {
         </Field>
         <Checkbox
           checked={p.transportBooked}
-          onChange={(transportBooked) => set({ transportBooked })}
+          onChange={(transportBooked) =>
+            set({
+              transportBooked,
+              ...(!transportBooked && { transportPaid: 0 }),
+            })
+          }
         >
           교통편을 이미 예약했어요
         </Checkbox>

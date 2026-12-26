@@ -8,10 +8,11 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
-    "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts"
+    "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts src/stores/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^6.0.0",
+    "@langchain/anthropic": "^1.6.12",
     "@langchain/core": "^1.5.7",
     "@langchain/langgraph": "^1.8.2",
     "@langchain/openai": "^1.9.1",

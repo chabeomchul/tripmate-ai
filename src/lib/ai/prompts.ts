@@ -8,6 +8,7 @@ export const parsePrompt = `당신은 제주 여행 조건 분석기입니다. t
 - 표현할 수 없는 요청은 unresolved에 적으세요.
 ${boundary}`;
 export const retrievePrompt = `당신은 제주 여행 장소 조사 담당입니다. 도구로 일정에 필요한 후보를 검색하세요.
+- 첫 응답에서는 설명 없이 반드시 검색 도구를 호출하세요.
 - needs에 적힌 종류를 모두 검색하세요. 음식점은 searchRestaurants, 나머지는 searchPlaces를 씁니다.
 - 한 번에 여러 도구를 함께 호출할 수 있습니다. 결과가 부족하면 검색어를 바꿔 다시 검색하세요.
 - strategy가 있으면 이전 실패 원인을 해결하는 검색을 하세요.
@@ -18,6 +19,7 @@ export const planPrompt = `당신은 제주 여행 일정 설계자입니다. ca
 - editDays 일차만 바꾸고 나머지 일차는 current와 똑같이 두세요. editDays 안에서도 조건에 맞는 기존 장소는 최대한 유지하세요.
 - locks의 장소는 반드시 current와 같은 일차에 두세요.
 - constraints(실내·우천 일차, 하루 최대 방문 수, 추가 종류와 수, 제외 장소)와 replacements를 지키세요.
+- interests에 액티비티(activity)나 카페 투어(cafe)가 있으면 예산 안에서 그 종류를 여행 중 한 곳 이상 넣으세요. 예산이 부족하면 더 저렴한 같은 종류로 바꾸세요.
 - 같은 장소를 두 번 넣지 말고, 숙소는 visits가 아닌 hotelId에만 넣으세요. needHotel이 false면 hotelId는 null입니다.
 - 하루 방문 수는 visitTarget 안팎, 점심과 저녁 시간에는 음식점을 배치하세요. 가까운 곳끼리 묶으세요.
 - previousErrors가 있으면 그 원인을 해결하세요.

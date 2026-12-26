@@ -13,6 +13,7 @@ import { durationLabel } from "@/components/lib/format";
 import { nodeInfo, nodeLabel, summarizeNodes } from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { StopWaiting } from "./run-recovery";
 import { RunTimer, StepTimer } from "./run-timer";
 import { useTripStore } from "@/stores/trip-store";
 
@@ -24,6 +25,8 @@ export function RunProgress() {
   const run = useTripStore((s) => s.run);
   const retry = useTripStore((s) => s.retry);
   const usesAi = useTripStore((s) => s.config && !s.config.mock);
+  // 수정 요청의 진행과 오류는 채팅(좁은 화면에서는 하단 막대)이 맡는다.
+  if (run.request?.path !== "travel/generate") return null;
   if (run.status !== "streaming" && run.status !== "error") return null;
 
   const states = summarizeNodes(run.logs);
@@ -56,9 +59,11 @@ export function RunProgress() {
         <div>
           <div role="status">
             <h2 className="text-xl font-bold">
-              {latest
-                ? (nodeInfo[latest.nodeName]?.friendly ?? latest.nodeName)
-                : "서버에 요청을 보냈어요"}
+              {run.recovering
+                ? "연결이 끊겨 서버에서 결과를 확인하고 있어요"
+                : latest
+                  ? (nodeInfo[latest.nodeName]?.friendly ?? latest.nodeName)
+                  : "서버에 요청을 보냈어요"}
             </h2>
             {latest?.message && <p className="text-basalt">{latest.message}</p>}
           </div>
@@ -66,7 +71,8 @@ export function RunProgress() {
             <strong>
               <RunTimer />
             </strong>
-            {usesAi && (
+            {run.recovering && <StopWaiting />}
+            {usesAi && !run.recovering && (
               <span className="ml-2 text-basalt">
                 실제 AI가 답하는 단계는 시간이 걸릴 수 있어요. 끝날 때까지 이
                 화면을 열어 두세요.
@@ -102,7 +108,7 @@ export function RunProgress() {
                       durationLabel(state.totalMs)
                     )}
                     {state.executions > 1 && `, ${state.executions}번 실행`}
-                    {state.retries > 0 && `, 재시도 ${state.retries}회`}
+                    {state.retries > 0 && `, 재조정 ${state.retries}회차`}
                   </span>
                 )}
               </span>

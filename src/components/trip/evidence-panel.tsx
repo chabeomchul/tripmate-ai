@@ -1,12 +1,14 @@
 "use client";
 import type { Trip } from "@/types";
 import { categoryLabels } from "@/components/lib/format";
+import { splitQueries } from "@/components/lib/trip-text";
 import { useTripStore } from "@/stores/trip-store";
 import { Badge } from "@/components/ui/badge";
 
 export function EvidencePanel({ trip }: { trip: Trip }) {
   const mockSearch = useTripStore((s) => s.config?.mockSearch);
-  const { hits, query } = trip.search;
+  const { hits } = trip.search;
+  const queries = splitQueries(trip.search.query);
   const used = new Set(
     trip.itinerary.flatMap((d) => d.visits.map((v) => v.place.id)),
   );
@@ -15,11 +17,19 @@ export function EvidencePanel({ trip }: { trip: Trip }) {
     <div>
       <h3 className="text-xl font-bold">일정을 만들 때 참고한 장소 자료</h3>
       <p className="mt-1 text-basalt">
-        검색어 ‘{query}’와 비슷한 장소를 찾아 일정의 근거로 썼습니다. 유사도는
-        검색어와 자료의 가까운 정도, 추천 점수는 여행 조건까지 반영한 값입니다.
+        아래 검색어 {queries.length}개로 찾은 장소를 모아 일정의 근거로
+        썼습니다. 유사도는 검색어와 자료의 가까운 정도, 추천 점수는 여행
+        조건까지 반영한 값입니다.
       </p>
+      <ul aria-label="사용한 검색어" className="mt-3 flex flex-wrap gap-2">
+        {queries.map((q) => (
+          <li key={q} className="rounded-lg bg-foam px-3 py-1.5 text-sm">
+            {q}
+          </li>
+        ))}
+      </ul>
       {mockSearch && (
-        <p className="mt-1 text-sm text-basalt">
+        <p className="mt-3 text-sm text-basalt">
           지금은 Mock 검색이라 유사도가 실제 임베딩 모델의 값이 아닙니다.
         </p>
       )}

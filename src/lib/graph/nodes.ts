@@ -8,7 +8,13 @@ import {
 import { config } from "@/lib/config";
 import { schedule, validate } from "@/lib/engine";
 import { places } from "@/lib/rag";
-import { prompt, structured, toolLoop, type Recorder } from "@/lib/ai/models";
+import {
+  prompt,
+  structured,
+  structuredWithTools,
+  toolLoop,
+  type Recorder,
+} from "@/lib/ai/models";
 import {
   parsePrompt,
   planPrompt,
@@ -26,7 +32,7 @@ import { interpretLocally } from "./interpret";
 import type { NodeResult } from "./logging";
 import { planInput, planLocally, styleTargets } from "./planner";
 import { applyPatch, categoriesNeeded } from "./request";
-import { daysOfError, validateConstraints } from "./rules";
+import { daysOfError, missingInterests, validateConstraints } from "./rules";
 import {
   dayNumbers,
   emptySearch,
@@ -386,8 +392,10 @@ export async function generateItinerary(
   const tools = createTools(toolEnv(state)).filter(
     (t) => !t.name.startsWith("search"),
   );
-  const conversation = await toolLoop(
+  const plan = await structuredWithTools(
     "planner",
+    "itinerary_plan",
+    itineraryPlan,
     prompt(planPrompt, {
       request: state.userRequest,
       preferences: p,
@@ -406,14 +414,7 @@ export async function generateItinerary(
     }),
     tools,
     recorder,
-    { rounds: 3 },
-  );
-  const plan = await structured(
-    "planner",
-    "itinerary_plan",
-    itineraryPlan,
-    conversation,
-    recorder,
+    3,
   );
   const draft: Draft[] = dayNumbers(p).map((day) => {
     const current = state.draft.find((d) => d.day === day);
@@ -694,6 +695,7 @@ function commit(state: State): Committed {
 export async function finalizeItinerary(state: State): Promise<NodeResult> {
   const { preferences: p, committed: before, budget } = state;
   const last = state.itinerary.at(-1)!;
+  const notices = [...state.notices, ...missingInterests(state)];
   const finalResponse = [
     before
       ? "요청을 반영해 일정을 확인했습니다."
@@ -701,11 +703,11 @@ export async function finalizeItinerary(state: State): Promise<NodeResult> {
     ...(before ? changes(before, state) : []),
     `예상 비용 ${won(budget!.total)}, 남는 예산 ${won(budget!.remaining)}.`,
     `마지막 날 ${last.endArrival}에 ${p.endLocation} 도착 (${p.departure} 출발 기준, 여유 ${p.buffer}분).`,
-    ...state.notices,
+    ...notices,
   ].join("\n");
   return {
-    update: { finalResponse, committed: commit(state) },
-    output: { finalResponse },
+    update: { notices, finalResponse, committed: commit(state) },
+    output: { finalResponse, notices },
     message: "검증된 일정을 확정했습니다.",
   };
 }

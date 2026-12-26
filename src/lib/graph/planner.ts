@@ -8,7 +8,7 @@ import {
 } from "@/types";
 import { budget, open, price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
-import { allowedOn, matchesReplacement } from "./rules";
+import { allowedOn, interestCategories, matchesReplacement } from "./rules";
 import {
   dayNumbers,
   type Constraints,
@@ -199,6 +199,17 @@ export function planLocally(input: PlanInput): {
       (w) => w.category === place.category && (w.day === null || w.day === day),
     );
   }
+  /** 요청한 종류이거나, 관심사를 채우는 마지막 한 곳이면 다른 종류로 바꾸지 않는다. */
+  function isKept(place: Place, day: number) {
+    return (
+      isWanted(place, day) ||
+      (interestCategories(p).includes(place.category) &&
+        [...plan.values()]
+          .flat()
+          .filter((v) => byId.get(v.placeId)?.category === place.category)
+          .length === 1)
+    );
+  }
   /** 고정·요청 장소를 피해서 빼도 손해가 가장 적은 방문지를 뺀다. */
   function dropOne(day: number, value: (place: Place) => number) {
     const visits = plan.get(day)!;
@@ -207,7 +218,7 @@ export function planLocally(input: PlanInput): {
       .map((v) => byId.get(v.placeId)!)
       .sort(
         (a, b) =>
-          Number(isWanted(a, day)) - Number(isWanted(b, day)) ||
+          Number(isKept(a, day)) - Number(isKept(b, day)) ||
           value(a) - value(b),
       );
     // 하나만 빼서 시간이 맞는 장소가 있으면 우선한다.
@@ -326,8 +337,7 @@ export function planLocally(input: PlanInput): {
     }
   }
   // 5. 목표 방문 수까지 관광, 식사, 카페를 균형 있게 채운다.
-  const likesActivity =
-    p.interests.includes("액티비티") || p.interests.includes("가족여행");
+  const likesActivity = interestCategories(p).includes("activity");
   const count = (day: number, group: Group) =>
     plan.get(day)!.filter((v) => {
       const place = byId.get(v.placeId);
@@ -402,7 +412,7 @@ export function planLocally(input: PlanInput): {
           if (!place || locks.includes(place.id)) return;
           const cost = price(place, p);
           const alternatives = candidates(day, (other) =>
-            isWanted(place, day) ||
+            isKept(place, day) ||
             input.replacements.some((r) => r.day === day) ||
             ["restaurant", "cafe"].includes(place.category)
               ? other.category === place.category
@@ -451,7 +461,12 @@ export function planLocally(input: PlanInput): {
         .filter(
           ({ day, place }) => price(place, p) > 0 && !isWanted(place, day),
         )
-        .sort((a, b) => price(b.place, p) - price(a.place, p))[0];
+        // 관심사를 채우는 마지막 장소는 다른 방법이 없을 때만 뺀다.
+        .sort(
+          (a, b) =>
+            Number(isKept(a.place, a.day)) - Number(isKept(b.place, b.day)) ||
+            price(b.place, p) - price(a.place, p),
+        )[0];
       if (!expensive) return;
       plan.set(
         expensive.day,
