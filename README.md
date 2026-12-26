@@ -22,11 +22,12 @@ pnpm.cmd build; pnpm.cmd start
 
 ## 실행 모드
 
-| 모드 | 일정 생성·채팅 | 장소 검색 | 필요한 키 | 비용 |
-| --- | --- | --- | --- | --- |
-| 전체 Mock | 정해진 규칙 | Mock 임베딩 | 없음 | 없음 |
-| 실제 LLM + Mock 검색 | Claude 또는 OpenAI | Mock 임베딩 | 고른 LLM의 키 | LLM |
-| 전체 실제 | Claude 또는 OpenAI | OpenAI 임베딩 | 고른 LLM의 키 + `OPENAI_API_KEY` | LLM + 임베딩 |
+| 모드                   | 일정 생성·채팅     | 장소 검색                      | 필요한 키                        | 비용         |
+| ---------------------- | ------------------ | ------------------------------ | -------------------------------- | ------------ |
+| 전체 Mock              | 정해진 규칙        | Mock 임베딩                    | 없음                             | 없음         |
+| 실제 LLM + Mock 검색   | Claude 또는 OpenAI | Mock 임베딩                    | 고른 LLM의 키                    | LLM          |
+| 실제 LLM + 로컬 임베딩 | Claude 또는 OpenAI | 내 PC에서 실행하는 임베딩 모델 | 고른 LLM의 키                    | LLM          |
+| 전체 OpenAI·Claude API | Claude 또는 OpenAI | OpenAI 임베딩                  | 고른 LLM의 키 + `OPENAI_API_KEY` | LLM + 임베딩 |
 
 **전체 Mock**: 키 없이 시연할 때 씁니다. 결과는 실제 LLM 품질을 보여 주지 않습니다.
 
@@ -43,7 +44,20 @@ ENABLE_MOCK_MODE=false
 ENABLE_MOCK_SEARCH=true
 ```
 
-**전체 실제**: 위 설정에서 `ENABLE_MOCK_SEARCH=false`로 바꾸고 `OPENAI_API_KEY`를 추가합니다. Anthropic은 임베딩 API를 제공하지 않아 검색 임베딩은 항상 OpenAI를 씁니다. LLM도 OpenAI로 쓰려면 `LLM_PROVIDER=openai`로 바꾸며, 이때는 `OPENAI_API_KEY`만 있으면 됩니다.
+**Claude + 로컬 임베딩**: OpenAI 키 없이 실제 벡터 검색을 합니다. 임베딩 모델은 서버 PC에서 실행하며 장소와 질문은 밖으로 보내지 않습니다.
+
+```dotenv
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=발급받은_키
+ENABLE_MOCK_MODE=false
+ENABLE_MOCK_SEARCH=false
+EMBEDDING_PROVIDER=local
+ENABLE_DEBUG_MODE=true
+```
+
+처음에는 **개발자 모드의 "데이터 인덱싱"을 먼저 누르세요.** 모델 파일(약 135MB)을 huggingface.co에서 `.cache/models`로 내려받고 장소 100건을 색인합니다. 건너뛰면 내려받기가 첫 일정 생성 중에 일어나 실행 제한 5분에 포함됩니다. 한 번 받은 뒤에는 인터넷 없이 불러옵니다. 내려받기에 실패하면 원인을 알려 주며 다시 누르면 재시도합니다. Mock으로 바꾸지는 않습니다.
+
+**OpenAI 임베딩**: `EMBEDDING_PROVIDER=openai`(기본값)로 두고 `OPENAI_API_KEY`를 추가합니다. Anthropic은 임베딩 API를 제공하지 않습니다. LLM도 OpenAI로 쓰려면 `LLM_PROVIDER=openai`로 바꿉니다.
 
 - 키가 없다고 Mock으로 자동 전환되지 않습니다. 필요한 키가 빠지면 요청은 503으로 거절되고, 빠진 키를 알려 줍니다.
 - `LLM_PROVIDER`는 `anthropic`이나 `openai`, Mock 설정은 `true`나 `false`만 쓸 수 있습니다. 대소문자와 앞뒤 공백은 무시하고, 비우면 기본값을 씁니다. 다른 값이면 LLM을 호출하지 않고 503으로 어떤 변수가 잘못됐는지 알려 줍니다.
@@ -51,28 +65,30 @@ ENABLE_MOCK_SEARCH=true
 
 ## 환경 변수
 
-| 이름 | 기본값 | 설명 |
-| --- | --- | --- |
-| `LLM_PROVIDER` | `openai` | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai` |
-| `ANTHROPIC_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다. |
-| `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude 공통 모델 |
-| `ANTHROPIC_PARSE_MODEL` | `ANTHROPIC_MODEL` | 요청 해석 |
-| `ANTHROPIC_PLANNER_MODEL` | `ANTHROPIC_MODEL` | 장소 검색 도구 호출, 일정 생성 |
-| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL` | 일정 재조정 |
-| `ANTHROPIC_CHAT_MODEL` | `ANTHROPIC_MODEL` | 대화 변경 해석 |
-| `OPENAI_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다. |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI 공통 모델 |
-| `OPENAI_PARSE_MODEL` | `OPENAI_MODEL` | 요청 해석 |
-| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` | 장소 검색 도구 호출, 일정 생성 |
-| `OPENAI_REVISION_MODEL` | `OPENAI_MODEL` | 일정 재조정 |
-| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` | 대화 변경 해석 |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 실제 검색의 임베딩 |
-| `RAG_TOP_K` | `20` | 검색 후보 수 |
-| `MAX_RETRY_COUNT` | `2` | 재조정 한도 |
-| `ENABLE_DEBUG_MODE` | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그 |
-| `ENABLE_MOCK_MODE` | `false` | `true`이면 LLM과 검색을 모두 Mock으로 실행 |
-| `ENABLE_MOCK_SEARCH` | `false` | `true`이면 검색 임베딩만 Mock으로 실행 |
-| `TRIP_DATA_DIR` | `.data` | 만든 일정을 저장할 폴더 |
+| 이름                       | 기본값                            | 설명                                                                               |
+| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
+| `LLM_PROVIDER`             | `openai`                          | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai`                               |
+| `ANTHROPIC_API_KEY`        | 없음                              | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다.                               |
+| `ANTHROPIC_MODEL`          | `claude-opus-5-6`                 | Claude 공통 모델                                                                   |
+| `ANTHROPIC_PARSE_MODEL`    | `ANTHROPIC_MODEL`                 | 요청 해석                                                                          |
+| `ANTHROPIC_PLANNER_MODEL`  | `ANTHROPIC_MODEL`                 | 장소 검색 도구 호출, 일정 생성                                                     |
+| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL`                 | 일정 재조정                                                                        |
+| `ANTHROPIC_CHAT_MODEL`     | `ANTHROPIC_MODEL`                 | 대화 변경 해석                                                                     |
+| `OPENAI_API_KEY`           | 없음                              | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다.               |
+| `OPENAI_MODEL`             | `gpt-4.1-mini`                    | OpenAI 공통 모델                                                                   |
+| `OPENAI_PARSE_MODEL`       | `OPENAI_MODEL`                    | 요청 해석                                                                          |
+| `OPENAI_PLANNER_MODEL`     | `OPENAI_MODEL`                    | 장소 검색 도구 호출, 일정 생성                                                     |
+| `OPENAI_REVISION_MODEL`    | `OPENAI_MODEL`                    | 일정 재조정                                                                        |
+| `OPENAI_CHAT_MODEL`        | `OPENAI_MODEL`                    | 대화 변경 해석                                                                     |
+| `EMBEDDING_PROVIDER`       | `openai`                          | 실제 검색의 임베딩: `local` 또는 `openai`. `ENABLE_MOCK_SEARCH=true`가 우선합니다. |
+| `LOCAL_EMBEDDING_MODEL`    | `Xenova/multilingual-e5-small`    | `local`에서 쓸 모델                                                                |
+| `OPENAI_EMBEDDING_MODEL`   | `text-embedding-3-small`          | `openai`에서 쓸 임베딩 모델                                                        |
+| `RAG_TOP_K`                | `20`                              | 검색 후보 수                                                                       |
+| `MAX_RETRY_COUNT`          | `2`                               | 재조정 한도                                                                        |
+| `ENABLE_DEBUG_MODE`        | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그                                                             |
+| `ENABLE_MOCK_MODE`         | `false`                           | `true`이면 LLM과 검색을 모두 Mock으로 실행                                         |
+| `ENABLE_MOCK_SEARCH`       | `false`                           | `true`이면 검색 임베딩만 Mock으로 실행                                             |
+| `TRIP_DATA_DIR`            | `.data`                           | 만든 일정을 저장할 폴더                                                            |
 
 역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
@@ -96,17 +112,17 @@ NDJSON은 한 줄에 JSON 하나입니다.
 
 실패하면 마지막 줄이 `{"type":"error","error":"..."}`입니다. HTTP 200이어도 마지막 줄의 `type`을 확인해야 합니다.
 
-| 상태 | 의미 |
-| --- | --- |
-| 400 | 입력 검증 실패 |
-| 401 | 세션 없음·만료 |
-| 403 | 다른 Origin, 또는 debug 꺼짐 |
-| 404 | 경로 없음, 해당 세션의 여행 아님 |
-| 409 | 같은 세션의 요청이 진행 중 |
-| 429 | 서버 전체에서 일정 3개를 이미 실행 중 |
-| 500 | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음 |
-| 502 | 검색·인덱싱 중 API 오류 |
-| 503 | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
+| 상태 | 의미                                                          |
+| ---- | ------------------------------------------------------------- |
+| 400  | 입력 검증 실패                                                |
+| 401  | 세션 없음·만료                                                |
+| 403  | 다른 Origin, 또는 debug 꺼짐                                  |
+| 404  | 경로 없음, 해당 세션의 여행 아님                              |
+| 409  | 같은 세션의 요청이 진행 중                                    |
+| 429  | 서버 전체에서 일정 3개를 이미 실행 중                         |
+| 500  | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음          |
+| 502  | 검색·인덱싱 중 API 오류                                       |
+| 503  | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
 
 ### 일정 저장
 
