@@ -8,7 +8,7 @@ import {
   type Place,
   type Trip,
 } from "@/types";
-import { budget } from "@/lib/engine";
+import { budget, schedule } from "@/lib/engine";
 import { ApiError, streamTrip } from "@/hooks/api";
 import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { describeMode, setupGuide, normalizeConfig } from "./ai-mode";
@@ -17,6 +17,7 @@ import { dateLabel, localIso } from "./format";
 import { tripToMarkdown } from "./markdown";
 import { editMoney } from "./money";
 import { readNdjson } from "./ndjson";
+import { dayStartTime, spareLabel, spareTimes } from "./spare-time";
 import { restoredReasons, splitQueries } from "./trip-text";
 import { validatePreferences } from "./validate";
 import {
@@ -263,6 +264,98 @@ test("Markdown: Mock 고지, 표 이스케이프, 제외 항목을 담는다", (
   const mixed = tripToMarkdown(trip, describeMode(base));
   assert.ok(mixed.includes("Claude로 일정 생성 · 검색은 Mock"));
   assert.ok(!mixed.includes("실제 AI를 사용하지 않고"));
+});
+
+// 도착과 출발을 직접 정하는 하루. 이동은 장소마다 10분, 마지막은 20분이다.
+const timedDay = (n: number, times: [string, string][], endArrival: string) => {
+  const base = day(
+    n,
+    times.map(([arrival], i) => [`p${i}`, arrival]),
+  );
+  base.visits.forEach((v, i) => (v.departure = times[i][1]));
+  return { ...base, endArrival };
+};
+
+test("여유 시간: 앞 출발과 이동 시간을 뺀 나머지만 센다", () => {
+  const p = { arrival: "11:00", dayStart: "09:00" };
+  // 첫날은 도착 시각 11:00, 다음 날은 하루 시작 09:00부터 잰다.
+  assert.equal(dayStartTime({ day: 1 }, p), "11:00");
+  assert.equal(dayStartTime({ day: 2 }, p), "09:00");
+  assert.equal(dayStartTime({ day: 1 }, { ...p, arrival: "08:00" }), "09:00");
+  const times: [string, string][] = [
+    ["11:10", "12:00"],
+    ["12:10", "13:00"],
+    ["15:20", "16:00"],
+  ];
+  assert.deepEqual(spareTimes(timedDay(1, times, "16:20"), p), {
+    visits: [0, 0, 130],
+    end: 0,
+  });
+  assert.deepEqual(spareTimes(timedDay(2, times, "17:00"), p), {
+    visits: [120, 0, 130],
+    end: 40,
+  });
+  // 장소가 없는 날은 출발 시각부터 숙소 도착까지, 겹친 시간은 음수가 아닌 0.
+  assert.deepEqual(spareTimes(timedDay(2, [], "09:20"), p), {
+    visits: [],
+    end: 0,
+  });
+  assert.deepEqual(
+    spareTimes(timedDay(2, [["09:00", "10:00"]], "10:20"), p).visits,
+    [0],
+  );
+});
+
+test("여유 시간: 30분부터 표시한다", () => {
+  assert.equal(spareLabel(29), "");
+  assert.equal(spareLabel(30), "여유 시간 30분");
+  assert.equal(spareLabel(130), "여유 시간 2시간 10분");
+});
+
+test("여유 시간: 서버가 만든 시간표에서 영업 시작 대기만 잡힌다", () => {
+  const near = (id: string, openTime: string) => ({ ...place(id), openTime });
+  const places = [near("a", "09:00"), near("b", "15:00")];
+  const p = {
+    ...defaults,
+    startDate: "2027-01-01",
+    endDate: "2027-01-02",
+    startLocation: "제주국제공항",
+    endLocation: "제주국제공항",
+  };
+  const { itinerary } = schedule(
+    p,
+    [
+      { day: 1, visits: places.map((v) => ({ placeId: v.id, reason: "" })) },
+      { day: 2, visits: [{ placeId: "b", reason: "" }] },
+    ],
+    places,
+  );
+  const [one, two] = itinerary.map((d) => spareTimes(d, p));
+  assert.equal(one.visits[0], 0);
+  assert.ok(one.visits[1] > 30);
+  assert.ok(two.visits[0] > one.visits[1]);
+  assert.deepEqual([one.end, two.end], [0, 0]);
+});
+
+test("Markdown: 이동 칸과 마지막 이동에 여유 시간을 적는다", () => {
+  const d = timedDay(
+    2,
+    [
+      ["09:10", "10:00"],
+      ["12:20", "13:00"],
+    ],
+    "14:00",
+  );
+  const text = tripToMarkdown({
+    preferences: { ...defaults, dayStart: "09:00" },
+    itinerary: [d],
+    budgetSummary: budget(defaults, [d]),
+    validationErrors: [],
+    isValid: true,
+  } as unknown as Trip);
+  assert.ok(text.includes("| 09:10~10:00 | p0 | 10분 |"));
+  assert.ok(text.includes("| 12:20~13:00 | p1 | 10분, 여유 시간 2시간 10분 |"));
+  assert.ok(text.includes("(마지막 이동 약 20분, 여유 시간 40분)"));
 });
 
 test("AI 모드: 세 상태를 구분하고 새 필드가 없는 응답도 해석한다", () => {
