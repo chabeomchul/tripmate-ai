@@ -1,4 +1,5 @@
-import type { Log } from "@/types";
+import type { Log, Trip } from "@/types";
+import { ApiError } from "@/hooks/api";
 
 export const nodeInfo: Record<string, { label: string; friendly: string }> = {
   parseRequest: { label: "요청 해석", friendly: "여행 조건을 읽고 있어요" },
@@ -36,7 +37,51 @@ export const nodeInfo: Record<string, { label: string; friendly: string }> = {
     friendly: "조정할 조건을 정리하고 있어요",
   },
 };
-export const nodeLabel = (name: string) => nodeInfo[name]?.label ?? name;
+export const nodeLabel = (name: string) =>
+  name === "__end__" ? "종료" : (nodeInfo[name]?.label ?? name);
+
+/** 연결이 끊긴 실행의 running 노드는 서버에서 어떻게 끝났는지 알 수 없다. */
+export type NodeStatus = Log["status"] | "stopped";
+export const stoppedLabel = "수신 중단(결과 모름)";
+export const displayStatus = <S extends Log["status"] | undefined>(
+  status: S,
+  runFailed: boolean,
+): S | "stopped" => (runFailed && status === "running" ? "stopped" : status);
+
+/** retryCount는 노드 반복 횟수가 아니라 그래프 전체의 재조정 회차다. */
+export const roundLabel = (retryCount: number) =>
+  retryCount > 0 ? `재조정 ${retryCount}회차` : "";
+
+/**
+ * 화면의 context를 실제 LLM에 보냈다고 말할 수 있는지 실행 로그로 판단한다.
+ * 토큰 사용 기록은 모델 응답이 있을 때만 남는다. 이전 일정을 복원한 실행의
+ * context는 이번에 보낸 후보가 아니므로 제외한다.
+ */
+export const llmPlanned = ({
+  executionLogs,
+  restored,
+}: Pick<Trip, "executionLogs" | "restored">) =>
+  !restored &&
+  executionLogs.some(
+    (log) =>
+      log.nodeName === "generateItinerary" &&
+      (log.status === "success" || log.status === "warning") &&
+      !!log.tokenUsage?.total,
+  );
+
+/** 세션이 만료(401)됐다면 새로 받은 뒤 한 번만 다시 시도한다. */
+export async function withSession<T>(
+  action: () => Promise<T>,
+  renew: () => Promise<void>,
+) {
+  try {
+    return await action();
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 401)) throw e;
+    await renew();
+    return action();
+  }
+}
 
 /** 같은 실행의 running → success 이벤트는 새 줄이 아니라 기존 항목을 갱신한다. */
 export function upsertLog(logs: Log[], next: Log) {

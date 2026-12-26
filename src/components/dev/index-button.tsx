@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { DatabaseZap, LoaderCircle } from "lucide-react";
 import { errorMessage, postJson } from "@/hooks/api";
+import { withSession } from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { useTripStore } from "@/stores/trip-store";
 
@@ -10,6 +11,7 @@ type IndexResult = { cacheHits: number; embedded: number; model: string };
 export function IndexButton() {
   const configured = useTripStore((s) => s.config?.configured);
   const mockSearch = useTripStore((s) => s.config?.mockSearch);
+  const loadConfig = useTripStore((s) => s.loadConfig);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<IndexResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +21,12 @@ export function IndexButton() {
     setError(null);
     setResult(null);
     try {
-      setResult(await postJson<IndexResult>("knowledge/index"));
+      setResult(
+        await withSession(
+          () => postJson<IndexResult>("knowledge/index"),
+          loadConfig,
+        ),
+      );
     } catch (e) {
       setError(errorMessage(e));
     } finally {

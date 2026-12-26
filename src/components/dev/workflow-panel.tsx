@@ -5,13 +5,19 @@ import type { Log, Trip } from "@/types";
 import { errorMessage, getJson } from "@/hooks/api";
 import { cn } from "@/components/lib/cn";
 import { durationLabel } from "@/components/lib/format";
-import { nodeLabel, sumTokens } from "@/components/lib/workflow";
+import {
+  displayStatus,
+  nodeLabel,
+  roundLabel,
+  stoppedLabel,
+  sumTokens,
+} from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { controlClass, Field } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
-import { StatusIcon } from "@/components/trip/run-progress";
 import { useTripStore } from "@/stores/trip-store";
 import { NodeInspector } from "./node-inspector";
+import { RunStatusIcon } from "./run-status-icon";
 import { WorkflowGraph } from "./workflow-graph";
 
 const LIVE = "live";
@@ -60,6 +66,7 @@ export function WorkflowPanel() {
       : [];
   const tokens = sumTokens(logs);
   const busy = run.status === "streaming";
+  const failed = live && run.status === "error";
   const executions = nodeName
     ? logs.filter((l) => l.nodeName === nodeName)
     : [];
@@ -96,7 +103,7 @@ export function WorkflowPanel() {
         </Button>
       </div>
 
-      {live && run.status === "error" && (
+      {failed && (
         <Notice
           tone="error"
           title="실행이 중단됐습니다"
@@ -124,6 +131,7 @@ export function WorkflowPanel() {
       <WorkflowGraph
         logs={logs}
         selected={nodeName}
+        failed={failed}
         onSelect={(name) => {
           setNodeName(name);
           setExecutionId(null);
@@ -146,6 +154,7 @@ export function WorkflowPanel() {
             </p>
             <ExecutionList
               logs={logs}
+              failed={failed}
               selected={current?.nodeExecutionId}
               onSelect={(log) => {
                 setNodeName(log.nodeName);
@@ -155,8 +164,8 @@ export function WorkflowPanel() {
           </section>
           {current ? (
             <NodeInspector
-              key={current.nodeExecutionId}
               log={current}
+              failed={failed}
               executions={executions}
               onSelect={setExecutionId}
             />
@@ -175,11 +184,12 @@ export function WorkflowPanel() {
 
 type ListProps = {
   logs: Log[];
+  failed: boolean;
   selected?: string;
   onSelect: (log: Log) => void;
 };
 /** 막대의 시작 위치와 길이는 startedAt과 durationMs를 그대로 옮긴 것이다. */
-function ExecutionList({ logs, selected, onSelect }: ListProps) {
+function ExecutionList({ logs, failed, selected, onSelect }: ListProps) {
   const begin = Math.min(...logs.map((l) => Date.parse(l.startedAt)));
   const end = Math.max(
     ...logs.map((l) => Date.parse(l.startedAt) + (l.durationMs ?? 0)),
@@ -199,17 +209,19 @@ function ExecutionList({ logs, selected, onSelect }: ListProps) {
             )}
           >
             <span className="flex items-center gap-2.5">
-              <StatusIcon status={log.status} />
+              <RunStatusIcon status={displayStatus(log.status, failed)} />
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
                 {nodeLabel(log.nodeName)}
                 {log.retryCount > 0 && (
                   <span className="ml-2 text-sm font-normal text-tewak-deep">
-                    재시도 {log.retryCount}
+                    {roundLabel(log.retryCount)}
                   </span>
                 )}
               </span>
               <span className="text-sm tabular-nums">
-                {durationLabel(log.durationMs)}
+                {displayStatus(log.status, failed) === "stopped"
+                  ? stoppedLabel
+                  : durationLabel(log.durationMs)}
               </span>
             </span>
             <span
