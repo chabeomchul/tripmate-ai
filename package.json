@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack -H localhost",
     "build": "next build --webpack",
-    "start": "next start",
+    "start": "next start -H localhost",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts src/stores/*.test.ts"
