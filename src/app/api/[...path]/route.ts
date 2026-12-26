@@ -224,6 +224,7 @@ function settingsMessage({
   provider,
   embeddingProvider,
   invalidSettings,
+  placeDataError,
 }: ReturnType<typeof config>) {
   if (invalidSettings.length)
     return (
@@ -234,10 +235,13 @@ function settingsMessage({
             ? `${name}: anthropic 또는 openai`
             : name === "EMBEDDING_PROVIDER"
               ? `${name}: local 또는 openai`
-              : `${name}: true 또는 false`,
+              : name === "PLACE_DATA"
+                ? `${name}: sample 또는 tour`
+                : `${name}: true 또는 false`,
         )
         .join(", ")
     );
+  if (placeDataError) return placeDataError;
   if (provider === "anthropic" && !process.env.ANTHROPIC_API_KEY?.trim())
     return "Anthropic 키(ANTHROPIC_API_KEY)를 설정하거나 Mock 모드를 명시적으로 켜세요.";
   if (provider === "anthropic" && embeddingProvider === "openai")

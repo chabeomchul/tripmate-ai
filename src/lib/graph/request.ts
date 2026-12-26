@@ -10,6 +10,7 @@ import type { RequestPatch } from "@/lib/ai/schemas";
 import { fitsDay, styleTargets } from "./planner";
 import {
   allowedOn,
+  availableOn,
   interestCategories,
   keywordParts,
   matchesReplacement,
@@ -64,6 +65,7 @@ function mergePreferences(
 
 type Placed = { day: number; visit: Day["visits"][number] };
 type Scope = {
+  preferences: Preferences;
   tripDays: number[];
   constraints: Constraints;
   locks: string[];
@@ -71,7 +73,10 @@ type Scope = {
   staying: Placed[];
 };
 /** 이 소재로 채울 수 있는 장소 수. 이미 다른 날에 있는 장소는 다시 쓸 수 없다. */
-function supply(w: Wanted, { tripDays, constraints, locks, staying }: Scope) {
+function supply(
+  w: Wanted,
+  { preferences, tripDays, constraints, locks, staying }: Scope,
+) {
   const scope = w.day === null ? tripDays : [w.day];
   // 새로 추가를 요청한 종류는 이전의 "제외" 조건보다 우선한다.
   const c = { ...constraints, avoidCategories: [] };
@@ -81,7 +86,7 @@ function supply(w: Wanted, { tripDays, constraints, locks, staying }: Scope) {
     if (placed && !scope.includes(placed.day)) return false;
     return (
       (placed && locks.includes(place.id)) ||
-      scope.some((day) => allowedOn(place, day, c))
+      scope.some((day) => availableOn(place, day, c, preferences))
     );
   }).length;
 }
@@ -301,7 +306,12 @@ export function applyPatch(
       (place) =>
         !visits.some((v) => v.visit.place.id === place.id) &&
         matchesReplacement(place, price(place, preferences), replacement) &&
-        allowedOn(place, day, { ...old, ...weather, avoidCategories: [] }),
+        availableOn(
+          place,
+          day,
+          { ...old, ...weather, avoidCategories: [] },
+          preferences,
+        ),
     );
     // 없는 소재로는 아무리 다시 계획해도 바꿀 수 없으므로 원래 장소를 지킨다.
     if (
@@ -349,6 +359,7 @@ export function applyPatch(
     wanted: [],
   };
   const scope: Scope = {
+    preferences,
     tripDays: all,
     constraints: conditions,
     locks,

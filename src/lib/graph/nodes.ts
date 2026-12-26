@@ -6,7 +6,7 @@ import {
   type SearchResult,
 } from "@/types";
 import { config } from "@/lib/config";
-import { budget, schedule, validate } from "@/lib/engine";
+import { budget, closedOn, schedule, validate } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import {
   prompt,
@@ -33,6 +33,7 @@ import type { NodeResult } from "./logging";
 import { planInput, planLocally, styleTargets } from "./planner";
 import { applyPatch, categoriesNeeded } from "./request";
 import {
+  closedDaysOf,
   daysOfError,
   matchesWanted,
   minimumBudget,
@@ -331,14 +332,22 @@ export async function retrievePlaces(
       { rounds: 3, requireFirst: true },
     );
   const flags = ["indoorOnly", "rainOnly"] as const;
-  function covered({ category, args, keyword = null }: SearchCall) {
-    return env.results.some((r) =>
-      r.hits.some(
-        ({ place }) =>
+  function found({ category, args, keyword = null }: SearchCall) {
+    return env.results
+      .flatMap((r) => r.hits.map((h) => h.place))
+      .filter(
+        (place) =>
           matchesWanted(place, { category, keyword }) &&
           (!args[flags[0]] || place.indoor) &&
           (!args[flags[1]] || place.rainAvailable),
-      ),
+      );
+  }
+  const p = state.preferences;
+  /** 찾은 곳이 모두 같은 요일에 쉬면 그날 갈 곳이 없으므로 여행하는 날마다 확인한다. */
+  function covered(c: SearchCall) {
+    const list = found(c);
+    return dayNumbers(p).every((day) =>
+      list.some((place) => !closedDaysOf(place, p).includes(day)),
     );
   }
   const direct = config().mock ? calls : calls.filter((c) => !covered(c));
@@ -348,11 +357,21 @@ export async function retrievePlaces(
     ),
   );
   // 유사도 기준에 모두 걸러진 종류는 기준을 낮춰 한 번 더 찾는다.
+  // 휴무 때문에 모자라면 여행 중 쉬는 곳을 빼고 찾는다.
+  const alwaysOpen = createTools({
+    ...env,
+    exclude: [
+      ...env.exclude,
+      ...places
+        .filter((place) => closedDaysOf(place, p).length)
+        .map((place) => place.id),
+    ],
+  });
   const missing = calls.filter((c) => !covered(c));
   await Promise.all(
     missing.map((c) =>
       callTool(
-        tools,
+        found(c).length ? alwaysOpen : tools,
         c.name,
         { ...c.args, threshold: 0, topK: 50 },
         graphActor(),
@@ -364,7 +383,7 @@ export async function retrievePlaces(
     state.retryCount ? [state.search, ...env.results] : env.results,
   );
   const empty = unique(
-    calls.filter((c) => !covered(c)).map((c) => c.keyword ?? c.category),
+    calls.filter((c) => !found(c).length).map((c) => c.keyword ?? c.category),
   );
   return {
     update: { search },
@@ -378,6 +397,8 @@ export async function retrievePlaces(
 function requestedThemes({ constraints, replacements }: State) {
   return [...constraints.wanted, ...replacements].filter((w) => w.keyword);
 }
+/** 종류·소재마다 LLM에 보여 줄 후보 수. 장소 자료가 커져도 입력 길이가 늘지 않게 한다. */
+const candidateLimit = 12;
 /** 3. 검색 점수로 종류별 후보를 추려 계획에 쓸 문맥을 만든다. */
 export async function rankPlaces(state: State): Promise<NodeResult> {
   if (!state.needsPlanning)
@@ -397,15 +418,30 @@ export async function rankPlaces(state: State): Promise<NodeResult> {
   const used = state.context.filter((place) => usedIds.has(place.id));
   const themes = requestedThemes(state);
   const perCategory = new Map<string, number>();
+  /** 이 묶음에 자리가 있으면 넣는다. 여행 중 쉬는 곳은 절반까지만 넣어 매일 갈 곳을 남긴다. */
+  function take(key: string, rests: boolean) {
+    const n = perCategory.get(key) ?? 0;
+    const resting = perCategory.get(key + "/휴무") ?? 0;
+    if (n >= candidateLimit || (rests && resting >= candidateLimit / 2))
+      return false;
+    perCategory.set(key, n + 1);
+    if (rests) perCategory.set(key + "/휴무", resting + 1);
+    return true;
+  }
   const ranked = state.search.hits
     .map((h) => h.place)
     .filter((place) => {
       if (excluded.includes(place.id)) return false;
       // 실내와 야외를 따로 세어 실내 조건에서도 후보가 남게 한다.
-      const key = place.category + place.indoor;
-      const n = perCategory.get(key) ?? 0;
-      perCategory.set(key, n + 1);
-      return n < 12 || themes.some((w) => matchesWanted(place, w));
+      const rests = closedDaysOf(place, state.preferences).length > 0;
+      const inCategory = take(place.category + place.indoor, rests);
+      // 장소가 많으면 "흑돼지"처럼 흔한 소재도 후보를 크게 늘리므로 소재마다 따로 제한한다.
+      const inTheme = themes.filter(
+        (w) =>
+          matchesWanted(place, w) &&
+          take(`${w.keyword}/${w.category}/${place.indoor}`, rests),
+      ).length;
+      return inCategory || inTheme > 0;
     });
   const context = [
     ...new Map([...ranked, ...used].map((place) => [place.id, place])).values(),
@@ -463,7 +499,12 @@ export async function generateItinerary(
         const matches = unique(
           themes.filter((w) => matchesWanted(place, w)).map((w) => w.keyword),
         );
-        return { ...describe(place, p), ...(matches.length && { matches }) };
+        const closedDays = closedDaysOf(place, p);
+        return {
+          ...describe(place, p),
+          ...(matches.length && { matches }),
+          ...(closedDays.length && { closedDays }),
+        };
       }),
     }),
     tools,
@@ -525,7 +566,10 @@ export async function buildSchedule(
   );
   const blocked = errors.filter((e) => e.startsWith("검색 외"));
   const estimates = errors.filter((e) => !blocked.includes(e));
-  const closed = checks.filter((c) => !c.open).length;
+  const visited = itinerary.flatMap((d) =>
+    d.visits.map((v) => closedOn(v.place, d.date)),
+  );
+  const closed = checks.filter((c, i) => !c.open || visited[i]).length;
   return {
     update: {
       itinerary,
@@ -534,7 +578,7 @@ export async function buildSchedule(
     },
     output: { itinerary, blocked, estimates, closed },
     warning: blocked.length > 0 || closed > 0,
-    message: `이동과 체류 시간을 계산했습니다.${closed ? ` 영업시간 문제 ${closed}건` : ""}`,
+    message: `이동과 체류 시간을 계산했습니다.${closed ? ` 영업시간·휴무 문제 ${closed}건` : ""}`,
   };
 }
 
@@ -594,7 +638,7 @@ export async function validateItinerary(state: State): Promise<NodeResult> {
 
 const causes: [string, RegExp][] = [
   ["budget", /^예산 초과/],
-  ["time", /영업시간|시간 중복|이동 시간|종료 시간|여유 시간/],
+  ["time", /영업시간|휴무일|시간 중복|이동 시간|종료 시간|여유 시간/],
   ["missing", /부족 (관광지|음식점|카페|체험|실내 명소)|방문지 없음|숙소/],
   ["source", /^검색 외/],
   ["lock", /^고정/],
@@ -609,7 +653,13 @@ function baseStrategy(state: State): Strategy {
   const has = (cause: string) => found.includes(cause);
   const closed = itinerary
     .flatMap((d) => d.visits)
-    .filter((v) => errors.includes("영업시간 위반 " + v.place.name))
+    .filter(
+      (v) =>
+        errors.includes("영업시간 위반 " + v.place.name) ||
+        // 휴무일은 다른 날로 옮기면 해결되므로 한 번 더 어겼을 때만 뺀다.
+        (state.retryCount > 0 &&
+          errors.includes("휴무일 방문 " + v.place.name)),
+    )
     .map((v) => v.place.id);
   const notes: Record<string, string> = {
     budget: "무료·저비용 장소와 저렴한 숙소를 다시 검색",

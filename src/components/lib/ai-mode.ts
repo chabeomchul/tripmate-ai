@@ -8,6 +8,8 @@ export type AppConfig = {
   configured: boolean;
   /** 값이 틀린 환경 변수의 이름. 이전 서버 응답에는 없다. */
   invalidSettings?: string[];
+  /** 실제 장소 자료를 쓰도록 설정했지만 자료가 없을 때 할 일 */
+  placeDataError?: string | null;
   model: string;
   /** 검색 임베딩을 만드는 곳(mock, local, openai, unknown). 이전 응답은 normalizeConfig가 채운다. */
   embeddingProvider?: string;
@@ -89,6 +91,7 @@ export function describeMode(c: Mode) {
 const allowedValues: Record<string, string> = {
   LLM_PROVIDER: "anthropic 또는 openai",
   EMBEDDING_PROVIDER: "local 또는 openai",
+  PLACE_DATA: "sample 또는 tour",
 };
 
 /**
@@ -96,7 +99,10 @@ const allowedValues: Record<string, string> = {
  * 서버는 어떤 키가 빠졌는지 알려 주지 않는다.
  */
 export function setupGuide(
-  c: Pick<AppConfig, "provider" | "embeddingProvider" | "invalidSettings">,
+  c: Pick<
+    AppConfig,
+    "provider" | "embeddingProvider" | "invalidSettings" | "placeDataError"
+  >,
 ) {
   const restart = "서버의 .env.local을 고친 뒤 서버를 다시 시작하세요.";
   if (c.invalidSettings?.length) {
@@ -105,6 +111,7 @@ export function setupGuide(
     );
     return `환경 변수 값이 올바르지 않습니다: ${allowed.join(", ")}. ${restart}`;
   }
+  if (c.placeDataError) return c.placeDataError;
   const searchNeedsKey = c.embeddingProvider === "openai";
   if (c.provider === "anthropic")
     return searchNeedsKey

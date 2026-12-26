@@ -6,7 +6,7 @@ import {
   type Place,
   type Preferences,
 } from "@/types";
-import { budget, price, schedule } from "@/lib/engine";
+import { budget, closedOn, dateOf, price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import {
   dayNumbers,
@@ -73,6 +73,19 @@ export function allowedOn(place: Place, day: number, c: Constraints) {
     (!c.rainDays.includes(day) || place.rainAvailable)
   );
 }
+/** 사용자 조건에 맞고 그날 정기 휴무도 아닌지 확인한다. */
+export function availableOn(
+  place: Place,
+  day: number,
+  c: Constraints,
+  p: Preferences,
+) {
+  return allowedOn(place, day, c) && !closedOn(place, dateOf(p, day));
+}
+/** 여행 중 정기 휴무인 일차 */
+export function closedDaysOf(place: Place, p: Preferences) {
+  return dayNumbers(p).filter((day) => closedOn(place, dateOf(p, day)));
+}
 /** 관심사를 채우려면 여행 중 한 곳은 있어야 하는 종류 */
 export function interestCategories(p: Preferences): Category[] {
   return [
@@ -129,7 +142,7 @@ export function missingInterests(
       .filter(
         (place) =>
           place.category === category &&
-          itinerary.some((d) => allowedOn(place, d.day, c)),
+          itinerary.some((d) => availableOn(place, d.day, c, p)),
       )
       .map((place) => price(place, p));
     const cheapest = Math.min(...costs);

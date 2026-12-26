@@ -443,6 +443,16 @@ test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () =
     /LLM_PROVIDER\(anthropic 또는 openai\), EMBEDDING_PROVIDER\(local 또는 openai\), ENABLE_MOCK_MODE\(true 또는 false\)/,
   );
   assert.ok(!invalid.includes("API_KEY"));
+  const ready = { provider: "anthropic", embeddingProvider: "local" };
+  assert.match(
+    setupGuide({ ...ready, invalidSettings: ["PLACE_DATA"] }),
+    /PLACE_DATA\(sample 또는 tour\)/,
+  );
+  // 장소 자료가 없으면 키가 아니라 자료를 받으라고 한다.
+  assert.equal(
+    setupGuide({ ...ready, placeDataError: "자료를 받으세요." }),
+    "자료를 받으세요.",
+  );
 });
 
 test("입력 중인 잘못된 날짜에도 표시 함수가 예외를 내지 않는다", () => {

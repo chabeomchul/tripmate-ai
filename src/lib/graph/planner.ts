@@ -6,10 +6,10 @@ import {
   type Place,
   type Preferences,
 } from "@/types";
-import { budget, open, price, schedule } from "@/lib/engine";
+import { budget, closedOn, open, price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import {
-  allowedOn,
+  availableOn,
   interestCategories,
   matchesReplacement,
   matchesWanted,
@@ -35,13 +35,16 @@ const groupOf = (c: Category): Group =>
 const minutes = (s: string) =>
   Number(s.split(":")[0]) * 60 + Number(s.split(":")[1]);
 
-/** 하루 일정이 영업시간, 하루 종료, 마지막 날 공항 시각을 지키는지 확인한다. */
+/** 하루 일정이 영업시간, 휴무일, 하루 종료, 마지막 날 공항 시각을 지키는지 확인한다. */
 export function fitsDay(p: Preferences, d: Day) {
   const end = minutes(d.endArrival);
   return (
     end <= minutes(p.dayEnd) &&
     (d.day !== days(p) || end <= minutes(p.departure) - p.buffer) &&
-    d.visits.every((v) => open(v.place, v.arrival, v.departure))
+    d.visits.every(
+      (v) =>
+        open(v.place, v.arrival, v.departure) && !closedOn(v.place, d.date),
+    )
   );
 }
 export type PlanInput = {
@@ -160,7 +163,7 @@ export function planLocally(input: PlanInput): {
       (place) =>
         !taken.has(place.id) &&
         !blocked.has(place.id) &&
-        allowedOn(place, day, c) &&
+        availableOn(place, day, c, p) &&
         accept(place),
     );
   }
@@ -272,7 +275,7 @@ export function planLocally(input: PlanInput): {
       return (
         locks.includes(v.placeId) ||
         input.replacements.some((r) => r.placeId === v.placeId) ||
-        (place && !blocked.has(place.id) && allowedOn(place, day, c))
+        (place && !blocked.has(place.id) && availableOn(place, day, c, p))
       );
     });
     plan.set(day, kept);

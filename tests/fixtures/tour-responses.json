@@ -1,0 +1,509 @@
+[
+ {
+  "list": {
+   "addr1": "제주특별자치도 서귀포시 남원읍 위미중앙로300번길 15",
+   "contentid": "2709579",
+   "contenttypeid": "12",
+   "mapx": "126.6749991069",
+   "mapy": "33.2728747800",
+   "modifiedtime": "20261224154026",
+   "title": "위미동백나무군락",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "130",
+   "lclsSystm1": "NA",
+   "lclsSystm2": "NA04",
+   "lclsSystm3": "NA040500"
+  },
+  "common": {
+   "contentid": "2709579",
+   "overview": "위미동백나무군락은 황무지를 옥토로 가꾸기 위하여 정성을 쏟은 현맹춘 할머니의 얼이 깃든 곳이다. 17세 되던 해 이 마을로 시집온 현맹춘(1858-1933) 할머니는 해초 캐기와 품팔이 등 근면하고 검소한 생활로 어렵게 모은 돈으로 이곳 황무지를 사들였다."
+  },
+  "intro": {
+   "contentid": "2709579",
+   "contenttypeid": "12",
+   "infocenter": "제주관광정보센터 064-740-6000",
+   "restdate": "연중무휴",
+   "usetime": "상시 개방",
+   "parking": "가능"
+  },
+  "info": [
+   {
+    "contentid": "2709579",
+    "contenttypeid": "12",
+    "infoname": "입장료",
+    "infotext": "무료"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 서귀포시 소암로 15 (서귀동)",
+   "contentid": "4258204",
+   "contenttypeid": "12",
+   "mapx": "126.5674211779",
+   "mapy": "33.2451235977",
+   "modifiedtime": "20261222155228",
+   "title": "소암기념관",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "130",
+   "lclsSystm1": "VE",
+   "lclsSystm2": "VE01",
+   "lclsSystm3": "VE010100"
+  },
+  "common": {
+   "contentid": "4258204",
+   "overview": "소암기념관은 20세기 한국 서예의 거장 소암 현중화의 삶과 예술을 돌아보기 위해 2008년 10월 문을 연 기념관이다. 소암은 1907년 서귀포 법환동에서 태어났고, 1955년 귀국한 뒤 1957년 국전 입선을 시작으로 추천작가와 초대작가로 1979년까지 국전에 작품을 냈다."
+  },
+  "intro": {
+   "contentid": "4258204",
+   "contenttypeid": "12",
+   "restdate": "매주 월요일"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 516로 2596",
+   "contentid": "802844",
+   "contenttypeid": "12",
+   "mapx": "126.5982189668",
+   "mapy": "33.4319110107",
+   "modifiedtime": "20261218162100",
+   "title": "한라생태숲",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "NA",
+   "lclsSystm2": "NA04",
+   "lclsSystm3": "NA040700"
+  },
+  "common": {
+   "contentid": "802844",
+   "overview": "한라생태숲은 1970년대 초부터 1995년까지 개인에게 대부돼 마소의 방목지로 사용했던 곳이었다. 제주 식물의 보고에 걸맞은 산림생물 난대, 온대, 한대 식물 등 다양한 식물상을 조화롭게 설계하여 식재 생태복원시켰으며, 곶자왈 지대, 천연림 지역을 유전자원 보전지역으로 관리하고 있다."
+  },
+  "intro": {
+   "contentid": "802844",
+   "contenttypeid": "12",
+   "infocenter": "064-710-8688",
+   "restdate": "연중무휴",
+   "usetime": "[하절기(3~10월)]- 09:00~18:00 (입장 마감 17:00)[동절기(11~2월)]- 09:00~17:00 (입장 마감 16:00)",
+   "parking": "가능"
+  },
+  "info": [
+   {
+    "contentid": "802844",
+    "contenttypeid": "12",
+    "infoname": "입장료",
+    "infotext": "무료"
+   },
+   {
+    "contentid": "802844",
+    "contenttypeid": "12",
+    "infoname": "주차요금",
+    "infotext": "무료"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 한림읍 한림로 300",
+   "contentid": "126455",
+   "contenttypeid": "12",
+   "mapx": "126.2415447847",
+   "mapy": "33.3886353694",
+   "modifiedtime": "20261218142940",
+   "title": "한림공원",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "VE",
+   "lclsSystm2": "VE03",
+   "lclsSystm3": "VE030100"
+  },
+  "common": {
+   "contentid": "126455",
+   "overview": "제주 한림공원은 1971년 창업인 송봉규 선생이 10만여 평의 황무지 모래밭에 야자수 씨앗을 파종하여 육묘함으로써 탄생하게 된 비경지대이다. 협재, 금릉 해수욕장의 비경과 아름다운 비양도의 경관을 마주하고 있는 제주도내 최고의 관광명소로 손꼽히고 있다."
+  },
+  "intro": {
+   "contentid": "126455",
+   "contenttypeid": "12",
+   "infocenter": "064-796-0001",
+   "restdate": "연중무휴",
+   "usetime": "- 2월~5월 09:00~17:00- 6월~8월 09:00~17:30- 9월~10월 09:00~17:00- 11월~1월 09:00~16:30",
+   "parking": "가능요금 (무료)"
+  },
+  "info": [
+   {
+    "contentid": "126455",
+    "contenttypeid": "12",
+    "infoname": "입장료",
+    "infotext": "[개인]\n- 어른 15,000원\n- 청소년 10,000원\n- 어린이 9,000원\n- 만 65세 이상 12,000원\n\n[단체(20인 이상)]\n- 어른 12,000원\n- 청소년 8,000원\n- 어린이 7,000원\n- 만 65세 이상 11,000원\n\n[도민]\n- 어른 11,000원\n- 청소년 7,000원\n- 어린이 6,000원\n- 만 65세 이상 9,000원\n※ 장애인, 국가유공자, 제주도민은 도민요금 적용(신분증 지참 필수)"
+   },
+   {
+    "contentid": "126455",
+    "contenttypeid": "12",
+    "infoname": "주차요금",
+    "infotext": "무료"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 연북로 339 (도남동)",
+   "contentid": "2949573",
+   "contenttypeid": "14",
+   "mapx": "126.5178456849",
+   "mapy": "33.4813550093",
+   "modifiedtime": "20261221133047",
+   "title": "제주문학관",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "VE",
+   "lclsSystm2": "VE07",
+   "lclsSystm3": "VE070300"
+  },
+  "common": {
+   "contentid": "2949573",
+   "overview": "제주문학관은 제주문학의 역사를 기록하고, 지역문학 활성화 및 도민 문학향유를 위하여 2021년 10월 23일에 개관하였다. 지하 1층, 지상 4층 규모로, 1층은 로비 및 기획전시실, 2층은 상설전시실과 수장고, 3층은 세미나실‧창작공간‧소모임공간‧문학살롱, 4층은 대강당 등으로 구성되어 있다."
+  },
+  "intro": {
+   "contentid": "2949573",
+   "contenttypeid": "14",
+   "usefee": "무료",
+   "infocenterculture": "064-710-3490",
+   "usetimeculture": "09:00~18:00 (입장 마감 17:30)",
+   "restdateculture": "매주 월요일 / 1월 1일 / 설·추석 당일"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 우도면 우도해안길 32-12",
+   "contentid": "2811110",
+   "contenttypeid": "14",
+   "mapx": "126.9549299785",
+   "mapy": "33.4930106317",
+   "modifiedtime": "20261218165820",
+   "title": "훈데르트바서파크",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "VE",
+   "lclsSystm2": "VE07",
+   "lclsSystm3": "VE070300"
+  },
+  "common": {
+   "contentid": "2811110",
+   "overview": "훈데르트바서파크는 제주시 우도에 위치한 문화예술공간으로 훈데르트바서의 건축물과 예술 작품을 감상하며 색다른 경험을 할 수 있는 곳이다. 오스트리아의 화가이자 건축가인 프리덴슈타인 훈데르트바서의 작품과 건축 철학을 바탕으로 조성되었다."
+  },
+  "intro": {
+   "contentid": "2811110",
+   "contenttypeid": "14",
+   "usefee": "- 대인 9,900원- 소인 6,000원※ 무료 유아",
+   "infocenterculture": "064-766-6077",
+   "usetimeculture": "09:30~18:00 (입장 마감 17:00)",
+   "restdateculture": "연중무휴"
+  },
+  "info": [
+   {
+    "contentid": "2811110",
+    "contenttypeid": "14",
+    "infoname": "내국인예약안내",
+    "infotext": "온라인예매"
+   },
+   {
+    "contentid": "2811110",
+    "contenttypeid": "14",
+    "infoname": "대관안내",
+    "infotext": "예약가능"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 한림읍 광산로 942",
+   "contentid": "1556005",
+   "contenttypeid": "14",
+   "mapx": "126.3576543384",
+   "mapy": "33.3480724820",
+   "modifiedtime": "20261218154340",
+   "title": "그리스신화박물관",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "VE",
+   "lclsSystm2": "VE07",
+   "lclsSystm3": "VE070100"
+  },
+  "common": {
+   "contentid": "1556005",
+   "overview": "그리스신화박물관은 아름다운 섬 제주도에서 그리스 신화와 관련된 명화와 대리석을 눈으로 보고 손으로 만져볼 수 있는 체험형 박물관이다. 박물관은 루브르와 바티칸 박물관의 명화와 대리석 조각상 재현 작품을 전시한 공간과 관람객 모두 그리스인으로 변신하는 그리스 마을로 구성되어 있다."
+  },
+  "intro": {
+   "contentid": "1556005",
+   "contenttypeid": "14",
+   "usefee": "[개별입장권]\n- 성인 9,000원\n- 소인/청소년 8,000원\n- 경로/유공자/장애인 7,000원\n[통합입장권]\n- 성인 12,000원\n- 소인/청소년 11,000원\n- 경로/유공자/장애인 9,000원\n[단체(30인 이상)]\n- 성인 8,000원\n- 소인 6,000원\n※ 무료 : 36개월 이하의 어린이 (증빙서류 필수 지참)\n※ 자세한 사항은 홈페이지 참조 및 전화 문의 요망",
+   "parkingfee": "무료",
+   "infocenterculture": "064-773-5800",
+   "usetimeculture": "09:00~18:00 (입장 마감 17:00)",
+   "restdateculture": "매주 월요일"
+  },
+  "info": [
+   {
+    "contentid": "1556005",
+    "contenttypeid": "14",
+    "infoname": "주차요금",
+    "infotext": "무료"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 애월읍 평화로 1693-75",
+   "contentid": "989242",
+   "contenttypeid": "28",
+   "mapx": "126.3620921357",
+   "mapy": "33.3782245996",
+   "modifiedtime": "20261224100259",
+   "title": "에버리스골프리조트",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "LS",
+   "lclsSystm2": "LS01",
+   "lclsSystm3": "LS010400"
+  },
+  "common": {
+   "contentid": "989242",
+   "overview": "기나긴 세월의 흐름이 빚어낸 우대한 자연과 인간의 무한도전이 어우러진 정통 골프장이 바로 에버리스골프리조트이다. 오름, 바다, 돌, 바람, 억새 등 제주의 자연을 담아 코스에 상징성을 부여했으며 구릉지 특성과 계절에 따른 변화무쌍한 수종들로 식재한 조경은 마치 별천지에서 라운딩하는 듯한 플레이의 묘미와 감동을 선사한다.동쪽으로는 멀리 한라산이 조망되고 서쪽으로는 광활한 목초지와 바다가 그림처럼 펼쳐진다."
+  },
+  "intro": {
+   "contentid": "989242",
+   "contenttypeid": "28",
+   "infocenterleports": "064-795-5000",
+   "restdateleports": "연중무휴",
+   "usetimeleports": "※ 자세한 사항은 전화문의 요망"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 서귀포시 남원읍 태위로 976-10",
+   "contentid": "2747514",
+   "contenttypeid": "28",
+   "mapx": "126.7488528058",
+   "mapy": "33.2875517093",
+   "modifiedtime": "20261210090633",
+   "title": "제주파인비치 펜션",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "130",
+   "lclsSystm1": "AC",
+   "lclsSystm2": "AC05",
+   "lclsSystm3": "AC050300"
+  },
+  "common": {
+   "contentid": "2747514",
+   "overview": "제주파인비치 펜션은 서귀포시 남원읍에 있다. 제주 올레길 4코스 중간 지점에 있는 바닷가 근처에 펜션과 카라반이 함께 있는 캠핑장이다."
+  },
+  "intro": {
+   "contentid": "2747514",
+   "contenttypeid": "28",
+   "infocenterleports": "064-764-2918",
+   "usetimeleports": "- 입실 15:00- 퇴실 11:00",
+   "parkingfeeleports": "무료"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 서귀포시 천제연로178번길 21 (중문동)",
+   "contentid": "3076381",
+   "contenttypeid": "32",
+   "mapx": "126.4238174278",
+   "mapy": "33.2498275995",
+   "modifiedtime": "20261124113747",
+   "title": "유어스호텔",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "130",
+   "lclsSystm1": "AC",
+   "lclsSystm2": "AC01",
+   "lclsSystm3": "AC010100"
+  },
+  "common": {
+   "contentid": "3076381",
+   "overview": "중문 시내에 위치한 유어스호텔은 국제행사 및 각종 행사가 개최되는 제주국제컨벤션센터, 주상절리, 중문관광단지, 중문해수욕장 등 다양한 관광지들이 호텔 주변에 조성되어 편리한 접근성을 자랑한다. 또한 호텔 주변에 맛집으로 유명한 식당들이 많이 있어서 투숙하면서 도보로 즐길 수 있다는 장점이 있다."
+  },
+  "intro": {
+   "contentid": "3076381",
+   "contenttypeid": "32",
+   "checkintime": "15:00",
+   "checkouttime": "11:00",
+   "infocenterlodging": "064-733-7500",
+   "parkinglodging": "가능"
+  },
+  "info": [
+   {
+    "contentid": "3076381",
+    "contenttypeid": "32",
+    "roomtitle": "디럭스 트윈",
+    "roombasecount": "2",
+    "roommaxcount": "2",
+    "roomoffseasonminfee1": "0",
+    "roomoffseasonminfee2": "0",
+    "roompeakseasonminfee1": "0",
+    "roompeakseasonminfee2": "0"
+   },
+   {
+    "contentid": "3076381",
+    "contenttypeid": "32",
+    "roomtitle": "디럭스 더블",
+    "roombasecount": "2",
+    "roommaxcount": "2",
+    "roomoffseasonminfee1": "0",
+    "roomoffseasonminfee2": "0",
+    "roompeakseasonminfee1": "0",
+    "roompeakseasonminfee2": "0"
+   }
+  ]
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 임항로 49",
+   "addr2": "(건입동)",
+   "contentid": "2765319",
+   "contenttypeid": "38",
+   "mapx": "126.5300011426",
+   "mapy": "33.5170083409",
+   "modifiedtime": "20261016151534",
+   "title": "서부두수산시장",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "SH",
+   "lclsSystm2": "SH06",
+   "lclsSystm3": "SH060200"
+  },
+  "common": {
+   "contentid": "2765319",
+   "overview": "제주 국제공항에서 자동차로 15분 거리에 떨어져 있는 서부두 수산시장은 싱싱한 제철 생선을 저렴하게 만나볼 수 있는 수협 공판장이다. 매일 이른 아침이면 갓 잡은 생선이 부두를 통해 들어오며, 경매에 부쳐진다."
+  },
+  "intro": {
+   "contentid": "2765319",
+   "contenttypeid": "38",
+   "restdateshopping": "연중무휴",
+   "parkingshopping": "불가능",
+   "opentime": "05:00~09:00"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 한림읍 한림로 406",
+   "contentid": "2838079",
+   "contenttypeid": "39",
+   "mapx": "126.2454862836",
+   "mapy": "33.3979627528",
+   "modifiedtime": "20261224173630",
+   "title": "비마이게스트",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "FD",
+   "lclsSystm2": "FD05",
+   "lclsSystm3": "FD050100"
+  },
+  "common": {
+   "contentid": "2838079",
+   "overview": "비마이게스트는 제주도 제주시 한림읍 협재 우체국 인근에 위치한 감성적인 카페 겸 브런치 레스토랑이다. 이곳은 여행자들에게 편리한 위치와 함께 맛있는 커피와 브런치 메뉴로 인기를 끌고 있다."
+  },
+  "intro": {
+   "contentid": "2838079",
+   "contenttypeid": "39",
+   "firstmenu": "계절과일 수플레팬케이크",
+   "treatmenu": "제주 흑돼지 폴드포크 샌드위치 / 루꼴라 쉬림프 오일파스타 / 부라타 하몽 프렌치토스트 등",
+   "infocenterfood": "064-796-9612",
+   "parkingfood": "불가능",
+   "opentimefood": "- 09:30~17:30- 마지막 주문 17:00",
+   "restdatefood": "매주 월요일"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 연삼로 383 (이도이동)",
+   "addr2": "1층",
+   "contentid": "4189057",
+   "contenttypeid": "39",
+   "mapx": "126.5325715933",
+   "mapy": "33.4945662552",
+   "modifiedtime": "20261223133820",
+   "title": "형제들감자탕 제주직영점",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "FD",
+   "lclsSystm2": "FD01",
+   "lclsSystm3": "FD010100"
+  },
+  "common": {
+   "contentid": "4189057",
+   "overview": "제주시 연삼로의 한 건물 1층에 있는 감자탕 전문점이다. 20년 넘게 감자탕집을 운영해 온 형제들이 이어 온 이름이 형제들감자탕이며, 이곳 제주직영점에서는 감자탕과 뼈해장국이 대표 메뉴다."
+  },
+  "intro": {
+   "contentid": "4189057",
+   "contenttypeid": "39",
+   "firstmenu": "감자탕 대, 뼈해장국",
+   "treatmenu": "감자탕 대, 감자탕 중, 감자탕 소, 뼈해장국",
+   "opentimefood": "매일 00:00~24:00"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 서귀포시 이어도로 200-7 (대포동)",
+   "contentid": "4268080",
+   "contenttypeid": "39",
+   "mapx": "126.4427310957",
+   "mapy": "33.2390286027",
+   "modifiedtime": "20261223131155",
+   "title": "해송횟집",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "130",
+   "lclsSystm1": "FD",
+   "lclsSystm2": "FD01",
+   "lclsSystm3": "FD010100"
+  },
+  "common": {
+   "contentid": "4268080",
+   "overview": "능성어의 제주 이름인 구문쟁이를 코스로 맛볼 수 있는 생선회 전문 횟집이다. 해송횟집은 중문관광단지를 조금 지난 대포항 바닷가의 단독 건물로, 제주 올레길 8코스 중간 지점에 있다."
+  },
+  "intro": {
+   "contentid": "4268080",
+   "contenttypeid": "39",
+   "firstmenu": "구문쟁이코스",
+   "treatmenu": "구문쟁이코스, 해송스페셜, 커플스페셜, 런치스페셜A, 런치스페셜B, 딱새우회, 고등어회, 갈치회, 전복회, 뿔소라, 멍게, 고노와다, 전복구이, 통우럭탕수어, 치킨가라아게",
+   "opentimefood": "수~월 12:00~22:00",
+   "restdatefood": "매주 화요일"
+  },
+  "info": []
+ },
+ {
+  "list": {
+   "addr1": "제주특별자치도 제주시 구좌읍 김녕로 95",
+   "contentid": "4259747",
+   "contenttypeid": "39",
+   "mapx": "126.7481988314",
+   "mapy": "33.5543575558",
+   "modifiedtime": "20261223130421",
+   "title": "영월갈비",
+   "lDongRegnCd": "50",
+   "lDongSignguCd": "110",
+   "lclsSystm1": "FD",
+   "lclsSystm2": "FD01",
+   "lclsSystm3": "FD010100"
+  },
+  "common": {
+   "contentid": "4259747",
+   "overview": "김녕해수욕장과 세기알해변이 멀지 않은 구좌읍 김녕로 길가에 있는 고기 구이 식당이다. 근처에 김녕농협과 새마을금고 김녕점이 있으며, 김녕에서 오래 영업해 온 곳이다."
+  },
+  "intro": {
+   "contentid": "4259747",
+   "contenttypeid": "39",
+   "firstmenu": "양념갈비",
+   "treatmenu": "양념갈비, 오겹살, 갈매기살, 목살, 갈비탕, 김치찌개, 해물뚝배기"
+  },
+  "info": []
+ }
+]
