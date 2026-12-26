@@ -27,9 +27,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <main id="main">{children}</main>
         <footer className="mt-20 border-t bg-foam">
           <p className="mx-auto max-w-6xl px-4 py-8 text-sm text-basalt sm:px-6">
-            TripMate AI는 교육용 프로젝트입니다. 이동 시간은 추정치이고 샘플
-            장소의 가격과 영업시간은 실제와 다를 수 있습니다. 항공권은 비용과
-            추천에 포함하지 않습니다.
+            TripMate AI는 교육용 프로젝트입니다. 이동 시간은 추정치이고 장소의
+            가격과 영업시간은 실제와 다를 수 있으니 방문 전에 확인하세요.
+            항공권은 비용과 추천에 포함하지 않습니다.
           </p>
         </footer>
       </body>

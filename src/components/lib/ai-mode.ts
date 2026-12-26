@@ -1,3 +1,5 @@
+import type { HistoryItem } from "./history";
+
 export type AppConfig = {
   mock: boolean;
   mockSearch: boolean;
@@ -13,7 +15,7 @@ export type AppConfig = {
   embedding: string;
   /** 이 세션에서 실행 중인 요청이 있는지. 이전 서버 응답에는 없다. */
   busy?: boolean;
-  history: { runId: string; threadId: string; title: string }[];
+  history: HistoryItem[];
 };
 type NewerField = "mockSearch" | "provider" | "embeddingProvider";
 /** 이전 서버 응답에는 나중에 추가된 필드가 없을 수 있다. */
