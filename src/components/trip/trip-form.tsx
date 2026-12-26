@@ -119,6 +119,8 @@ export function TripForm() {
           <Input
             id="trip-startDate"
             type="date"
+            // 연도를 4자리로 제한해 숫자를 이어서 입력할 수 있게 한다.
+            max="9999-12-31"
             value={p.startDate}
             aria-invalid={!!errors.startDate}
             onChange={(e) => {
@@ -143,6 +145,8 @@ export function TripForm() {
           <Input
             id="trip-endDate"
             type="date"
+            // 연도를 4자리로 제한해 숫자를 이어서 입력할 수 있게 한다.
+            max="9999-12-31"
             value={p.endDate}
             min={p.startDate || undefined}
             aria-invalid={!!errors.endDate}

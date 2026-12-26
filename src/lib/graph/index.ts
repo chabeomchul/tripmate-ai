@@ -199,6 +199,7 @@ export async function runTrip({
       previousBudget: before?.budget,
       validationErrors: state.validationErrors,
       isValid: state.isValid,
+      restored: !state.isValid && !!before?.isValid,
       retryCount: state.retryCount,
       executionLogs: logs,
       finalResponse: state.finalResponse,

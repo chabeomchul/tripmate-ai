@@ -12,8 +12,10 @@ const dayFormat = new Intl.DateTimeFormat("ko-KR", {
   weekday: "short",
   timeZone: "UTC",
 });
-export const dateLabel = (iso: string) =>
-  iso ? dayFormat.format(new Date(`${iso}T00:00:00Z`)) : "날짜 미정";
+export const dateLabel = (iso: string) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "날짜 미정" : dayFormat.format(date);
+};
 
 export const localIso = (offsetDays: number, base = new Date()) => {
   const d = new Date(

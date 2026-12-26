@@ -12,7 +12,7 @@ import { budget } from "@/lib/engine";
 import { streamTrip } from "@/hooks/api";
 import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { compareItineraries } from "./compare";
-import { localIso } from "./format";
+import { dateLabel, localIso } from "./format";
 import { tripToMarkdown } from "./markdown";
 import { readNdjson } from "./ndjson";
 import { validatePreferences } from "./validate";
@@ -228,6 +228,7 @@ test("Markdown: Mock 고지, 표 이스케이프, 제외 항목을 담는다", (
     budgetSummary: budget(p, itinerary),
     validationErrors: ["숙소 누락"],
     isValid: false,
+    restored: false,
     retryCount: 0,
     executionLogs: [],
     finalResponse: "완성",
@@ -241,4 +242,11 @@ test("Markdown: Mock 고지, 표 이스케이프, 제외 항목을 담는다", (
   ])
     assert.ok(text.includes(part), part);
   assert.ok(!tripToMarkdown(trip, false).includes("Mock"));
+});
+
+test("입력 중인 잘못된 날짜에도 표시 함수가 예외를 내지 않는다", () => {
+  // 날짜 칸에 숫자를 이어 치면 브라우저가 6자리 연도를 넘길 수 있다.
+  for (const value of ["", "202701-01-09", "2027-13-40"])
+    assert.equal(dateLabel(value), "날짜 미정");
+  assert.match(dateLabel("2027-01-15"), /1월 15일/);
 });

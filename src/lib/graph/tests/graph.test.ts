@@ -269,6 +269,8 @@ test("불가능한 변경은 적용하지 않고 이전 유효 일정을 지킨�
   assert.deepEqual(b.itinerary, a.itinerary);
   assert.equal(b.preferences.budget, a.preferences.budget);
   assert.match(b.finalResponse, /이전 일정을 유지/);
+  assert.equal(a.restored, false);
+  assert.equal(b.restored, true);
   valid(await c.chat("카페 추가해줘"));
 });
 
