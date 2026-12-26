@@ -33,17 +33,17 @@ pnpm.cmd build; pnpm.cmd start
 | --- | --- | --- |
 | `OPENAI_API_KEY` | 없음 | 서버 전용. `NEXT_PUBLIC_` 접두사를 붙이지 않습니다. |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | 공통 생성 모델 |
-| `OPENAI_PARSE_MODEL` | `OPENAI_MODEL` (예정) | 요청 해석 |
-| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` (예정) | 일정 생성 |
-| `OPENAI_REVISION_MODEL` | `OPENAI_MODEL` (예정) | 일정 재조정 |
-| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` (예정) | 대화 변경 |
+| `OPENAI_PARSE_MODEL` | `OPENAI_MODEL` | 요청 해석 |
+| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` | 일정 생성 |
+| `OPENAI_REVISION_MODEL` | `OPENAI_MODEL` | 일정 재조정 |
+| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` | 대화 변경 |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 임베딩 |
 | `RAG_TOP_K` | `20` | 검색 후보 수 |
 | `MAX_RETRY_COUNT` | `2` | 재조정 한도 |
 | `ENABLE_DEBUG_MODE` | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그 |
 | `ENABLE_MOCK_MODE` | `false` | `true`일 때만 Mock |
 
-"(예정)" 항목과 `RAG_TOP_K`, `MAX_RETRY_COUNT`는 Graph·RAG 모듈이 읽는 값입니다. 병합 후 실제 반영 여부를 확인해야 합니다.
+역할별 모델은 비워 두면 `OPENAI_MODEL`을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
 `.env.local`은 git에서 제외됩니다. 키를 코드, 문서, 로그, 화면 캡처에 넣지 마세요.
 
