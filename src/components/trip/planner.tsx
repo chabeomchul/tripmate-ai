@@ -12,6 +12,7 @@ export function Planner() {
   const status = useTripStore((s) => s.run.status);
   const path = useTripStore((s) => s.run.request?.path);
   const openError = useTripStore((s) => s.openError);
+  const deleted = useTripStore((s) => s.tripDeleted);
   const progress = useRef<HTMLDivElement>(null);
   const previous = useRef(status);
 
@@ -35,6 +36,11 @@ export function Planner() {
             title="지난 일정을 열지 못했습니다"
           >
             {openError}
+          </Notice>
+        )}
+        {deleted && !trip && status !== "streaming" && (
+          <Notice className="mt-6" title="보고 있던 일정을 삭제했습니다">
+            위의 여행 조건은 그대로 남아 있어 새 일정을 다시 만들 수 있습니다.
           </Notice>
         )}
         <div ref={progress}>

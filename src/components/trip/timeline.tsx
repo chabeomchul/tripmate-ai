@@ -23,6 +23,7 @@ import {
   minutesLabel,
   won,
 } from "@/components/lib/format";
+import { estimateMark, usedPlaces } from "@/components/lib/place-info";
 import {
   dayStartTime,
   spareLabel,
@@ -32,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { useTripStore } from "@/stores/trip-store";
+import { PlaceDetails } from "./place-details";
 
 const categoryIcons: Record<Category, LucideIcon> = {
   attraction: Mountain,
@@ -59,6 +61,7 @@ export function Timeline({ trip }: { trip: Trip }) {
   const from = first ? p.startLocation : base;
   const to = last ? p.endLocation : base;
   const spare = spareTimes(day, p);
+  const places = usedPlaces(trip);
 
   return (
     <>
@@ -97,8 +100,13 @@ export function Timeline({ trip }: { trip: Trip }) {
       </TabPanel>
       <p className="mt-6 border-t pt-4 text-sm text-basalt">
         이동 시간은 직선거리와 수단별 평균 속도로 계산한 추정치라 실제 경로와
-        다릅니다. ‘샘플’ 표시가 있는 장소의 가격과 영업시간은 교육용 데이터이니
-        방문 전에 확인하세요.
+        다릅니다.
+        {places.some((v) => v.isSample) &&
+          " ‘샘플’ 표시가 있는 장소의 가격과 영업시간은 교육용 데이터이니 방문 전에 확인하세요."}
+        {places.some((v) => v.estimated?.length) &&
+          " ‘추정’은 공식 자료에 없어 분류별 기준으로 정한 값입니다."}
+        {places.some((v) => !v.isSample) &&
+          " 공식 자료도 바뀔 수 있으니 방문 전에 확인하세요."}
       </p>
     </>
   );
@@ -206,13 +214,19 @@ function VisitItem({ visit, spare, locked, mode }: VisitProps) {
             {place.isSample && <Badge>샘플</Badge>}
           </div>
           <p className="mt-1 text-sm text-basalt">
-            {place.region}, 운영 {place.openTime}~{place.closeTime}, 머무는 시간{" "}
+            {place.region}, 운영 {place.openTime}~{place.closeTime}
+            {estimateMark(place, "hours")}, 머무는 시간{" "}
             {minutesLabel(place.durationMinutes)}
+            {estimateMark(place, "duration")}
           </p>
+          <PlaceDetails place={place} />
           <p className="mt-2.5 text-[15px]">{visit.reason}</p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold tabular-nums">
               {visit.cost ? won(visit.cost) : "무료"}
+              <span className="text-sm font-normal text-basalt">
+                {estimateMark(place, "price")}
+              </span>
             </span>
             <div className="-mr-2 flex flex-wrap">
               <Button
