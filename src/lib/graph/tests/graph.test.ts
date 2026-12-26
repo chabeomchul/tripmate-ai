@@ -10,6 +10,9 @@ import {
 } from "@/types";
 import { runTrip } from "@/lib/graph";
 import { interpretLocally } from "@/lib/graph/interpret";
+import { missingInterests } from "@/lib/graph/rules";
+import { noConstraints } from "@/lib/graph/state";
+import { places } from "@/lib/rag";
 
 before(() => {
   process.env.ENABLE_MOCK_MODE = "true";
@@ -322,6 +325,64 @@ test("여러 기간·인원·수단에서 거짓 성공이 없다", async () => 
       assert.ok(t.budgetSummary.remaining >= 0);
     }),
   );
+});
+
+test("고정 때문에 조건을 적용하지 못하면 이유를 알리고, 해제하면 적용한다", async () => {
+  const c = conversation();
+  const a = await c.start();
+  const outdoor = a.itinerary[1].visits.find((v) => !v.place.indoor)!.place;
+  await c.act("lock", outdoor.id);
+  const b = await c.chat("둘째 날을 실내로 바꿔줘");
+  valid(b);
+  assert.ok(ids(b, 2).includes(outdoor.id));
+  assert.ok(b.finalResponse.includes(`2일차 "${outdoor.name}": 야외 장소라`));
+  // 같은 안내를 관련 없는 다음 요청에서 반복하지 않는다.
+  const d = await c.act("lock", ids(b, 1)[0]);
+  assert.ok(!d.finalResponse.includes("야외 장소라"));
+  const e = await c.act("unlock", outdoor.id);
+  valid(e);
+  assert.ok(e.itinerary[1].visits.every((v) => v.place.indoor));
+  assert.deepEqual([ids(e, 1), ids(e, 3)], [ids(b, 1), ids(b, 3)]);
+});
+
+test("액티비티 관심사는 예산 안에서 지키고, 못 넣으면 이유를 알린다", async () => {
+  const has = (t: Trip) =>
+    visits(t).some((v) => v.place.category === "activity");
+  const styles = ["여유롭게", "보통", "알차게"] as const;
+  for (const travelStyle of styles)
+    for (const budget of [600000, 700000, 800000, 1000000]) {
+      const t = await conversation().start({
+        children: 1,
+        interests: ["자연경관", "액티비티"],
+        travelStyle,
+        budget,
+      });
+      valid(t);
+      assert.ok(has(t), `${travelStyle} ${budget}: ${t.finalResponse}`);
+    }
+  // 걸어서 다니는 당일 여행이라 예산 안의 체험 장소까지 갈 수 없는 상황
+  const t = await conversation().start({
+    interests: ["액티비티"],
+    transportation: "도보",
+    endDate: "2027-01-15",
+    budget: 25000,
+  });
+  valid(t);
+  assert.ok(!has(t));
+  assert.match(t.finalResponse, /관심사 "액티비티" 장소를 넣지 못했습니다/);
+  // 남는 예산보다 비싼 후보만 있으면 금액을 밝힌다.
+  const paid = places.filter(
+    (place) => place.category === "activity" && place.adultPrice >= 25000,
+  );
+  const [reason] = missingInterests({
+    preferences: t.preferences,
+    constraints: noConstraints,
+    itinerary: t.itinerary,
+    context: paid,
+    budget: { ...t.budgetSummary, remaining: 1000 },
+    committed: null,
+  });
+  assert.match(reason, /가장 저렴한 후보도 50,000원이라 남는 예산 1,000원/);
 });
 
 test("Mock 해석기 표현", () => {
