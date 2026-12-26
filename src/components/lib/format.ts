@@ -33,8 +33,14 @@ export const minutesLabel = (minutes: number) => {
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 };
 
+export const elapsedLabel = (seconds: number) =>
+  seconds < 60
+    ? `${seconds}초`
+    : `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
+
 export const durationLabel = (ms?: number) => {
   if (ms === undefined) return "측정 전";
+  if (ms >= 60_000) return elapsedLabel(Math.round(ms / 1000));
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}초`;
 };
 

@@ -11,6 +11,7 @@ import {
 import { budget } from "@/lib/engine";
 import { streamTrip } from "@/hooks/api";
 import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
+import { describeMode, missingKeyGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
 import { localIso } from "./format";
 import { tripToMarkdown } from "./markdown";
@@ -232,13 +233,59 @@ test("Markdown: Mock 고지, 표 이스케이프, 제외 항목을 담는다", (
     executionLogs: [],
     finalResponse: "완성",
   };
-  const text = tripToMarkdown(trip, true);
+  const base = {
+    mock: false,
+    mockSearch: true,
+    provider: "anthropic",
+    model: "claude-x",
+    embedding: "Mock",
+  };
+  const text = tripToMarkdown(trip, describeMode({ ...base, mock: true }));
   for (const part of [
-    "실제 AI를 사용하지 않았습니다",
+    "실제 AI를 사용하지 않고",
     "좋은 \\| 카페",
     "숙박 (총액에서 제외)",
     "- 숙소 누락",
   ])
     assert.ok(text.includes(part), part);
-  assert.ok(!tripToMarkdown(trip, false).includes("Mock"));
+  const mixed = tripToMarkdown(trip, describeMode(base));
+  assert.ok(mixed.includes("Claude로 일정 생성 · 검색은 Mock"));
+  assert.ok(!mixed.includes("실제 AI를 사용하지 않고"));
+});
+
+test("AI 모드: 세 상태를 구분하고 새 필드가 없는 응답도 해석한다", () => {
+  const old = {
+    mock: false,
+    debug: true,
+    configured: true,
+    model: "m",
+    embedding: "e",
+    history: [],
+  };
+  const kind = (patch: object) =>
+    describeMode(normalizeConfig({ ...old, ...patch })).kind;
+  assert.equal(kind({ mock: true }), "mock");
+  assert.equal(kind({}), "real");
+  assert.equal(kind({ provider: "anthropic", mockSearch: true }), "mixed");
+  assert.equal(kind({ provider: "anthropic", mockSearch: false }), "real");
+  assert.deepEqual(
+    [
+      normalizeConfig(old).provider,
+      normalizeConfig(old).mockSearch,
+      normalizeConfig({ ...old, mock: true }).mockSearch,
+    ],
+    ["openai", false, true],
+  );
+  const real = describeMode(
+    normalizeConfig({ ...old, provider: "anthropic", model: "claude-x" }),
+  );
+  assert.ok(real.title.includes("Claude") && real.detail.includes("claude-x"));
+});
+
+test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () => {
+  const guide = (provider: string, mockSearch: boolean) =>
+    missingKeyGuide({ provider, mockSearch });
+  assert.ok(!guide("anthropic", true).includes("OPENAI"));
+  assert.match(guide("anthropic", false), /ANTHROPIC_API_KEY.*OPENAI_API_KEY/);
+  assert.ok(!guide("openai", false).includes("ANTHROPIC"));
 });

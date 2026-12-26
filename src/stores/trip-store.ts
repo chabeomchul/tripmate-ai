@@ -7,17 +7,14 @@ import {
   type Trip,
 } from "@/types";
 import { ApiError, errorMessage, getJson, streamTrip } from "@/hooks/api";
+import {
+  normalizeConfig,
+  type AppConfig,
+  type ConfigResponse,
+} from "@/components/lib/ai-mode";
 import { localIso } from "@/components/lib/format";
 import { upsertLog } from "@/components/lib/workflow";
 
-export type AppConfig = {
-  mock: boolean;
-  debug: boolean;
-  configured: boolean;
-  model: string;
-  embedding: string;
-  history: { runId: string; threadId: string; title: string }[];
-};
 export type Action = "chat" | "lock" | "unlock" | "delete" | "replace";
 type TripRequest = {
   path: "travel/generate" | "travel/revise" | "chat";
@@ -28,6 +25,8 @@ export type Run = {
   status: "idle" | "streaming" | "success" | "error";
   logs: Log[];
   error?: string;
+  startedAt?: number;
+  lastEventAt?: number;
   request?: TripRequest;
 };
 export type Message = { role: "user" | "assistant"; text: string };
@@ -64,19 +63,29 @@ const actionLabels: Record<Exclude<Action, "chat">, string> = {
 // GET /api/config가 세션 쿠키를 만든다. 동시에 두 번 부르면 세션이 갈라지므로 한 요청을 공유한다.
 let configRequest: Promise<AppConfig> | null = null;
 const fetchConfig = () =>
-  (configRequest ??= getJson<AppConfig>("config").finally(() => {
-    configRequest = null;
-  }));
+  (configRequest ??= getJson<ConfigResponse>("config")
+    .then(normalizeConfig)
+    .finally(() => {
+      configRequest = null;
+    }));
 
 export const useTripStore = create<Store>()((set, get) => {
   async function execute(request: TripRequest) {
     // 서버는 세션마다 한 요청만 처리하므로 화면에서도 중복 실행을 막는다.
     if (get().run.status === "streaming") return;
-    set({ run: { status: "streaming", logs: [], request } });
+    set({
+      run: { status: "streaming", logs: [], request, startedAt: Date.now() },
+    });
     try {
       if (!get().config) await get().loadConfig();
       const trip = await streamTrip(request.path, request.body, (log) =>
-        set(({ run }) => ({ run: { ...run, logs: upsertLog(run.logs, log) } })),
+        set(({ run }) => ({
+          run: {
+            ...run,
+            logs: upsertLog(run.logs, log),
+            lastEventAt: Date.now(),
+          },
+        })),
       );
       const reply: Message = {
         role: "assistant",

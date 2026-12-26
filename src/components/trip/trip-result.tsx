@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { days, type Trip } from "@/types";
 import { dateLabel, peopleLabel, won } from "@/components/lib/format";
+import { describeMode } from "@/components/lib/ai-mode";
 import { tripToMarkdown } from "@/components/lib/markdown";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -12,6 +13,7 @@ import { BudgetPanel } from "./budget-panel";
 import { ChatPanel } from "./chat-panel";
 import { ComparePanel } from "./compare-panel";
 import { EvidencePanel } from "./evidence-panel";
+import { RunStatusBar } from "./run-status-bar";
 import { Timeline } from "./timeline";
 
 const tabs = [
@@ -24,15 +26,18 @@ type Tab = (typeof tabs)[number]["value"];
 
 export function TripResult({ trip }: { trip: Trip }) {
   const [tab, setTab] = useState<Tab>("plan");
-  const mock = useTripStore((s) => s.config?.mock ?? false);
+  const config = useTripStore((s) => s.config);
   const { preferences: p, budgetSummary: b } = trip;
   const visits = trip.itinerary.reduce((sum, d) => sum + d.visits.length, 0);
 
   function download() {
     const url = URL.createObjectURL(
-      new Blob([tripToMarkdown(trip, mock)], {
-        type: "text/markdown;charset=utf-8",
-      }),
+      new Blob(
+        [tripToMarkdown(trip, config ? describeMode(config) : undefined)],
+        {
+          type: "text/markdown;charset=utf-8",
+        },
+      ),
     );
     const link = document.createElement("a");
     link.href = url;
@@ -113,6 +118,7 @@ export function TripResult({ trip }: { trip: Trip }) {
             {tab === "compare" && <ComparePanel trip={trip} />}
             {tab === "evidence" && <EvidencePanel trip={trip} />}
           </TabPanel>
+          <RunStatusBar />
         </div>
         <ChatPanel onCompare={() => setTab("compare")} />
       </div>

@@ -421,6 +421,8 @@ function TimeSection({ open, setOpen, errors }: SectionProps) {
         id="trip-location-note"
         className="self-end text-sm text-basalt sm:col-span-2"
       >
+        {debug === false &&
+          "추천 목록에는 공항만 나옵니다. 다른 곳은 만든 일정에 표시된 장소 이름을 그대로 적어 주세요. "}
         장소는 제주국제공항 또는 등록된 장소의 이름으로 적어 주세요. 등록되지
         않은 이름은 공항을 기준으로 이동 시간을 추정합니다.
         {placesError && ` 장소 목록을 불러오지 못했습니다: ${placesError}`}

@@ -20,7 +20,7 @@ type Source = "lab" | "trip";
 export function RagLab() {
   const trip = useTripStore((s) => s.trip);
   const configured = useTripStore((s) => s.config?.configured);
-  const mock = useTripStore((s) => s.config?.mock);
+  const mockSearch = useTripStore((s) => s.config?.mockSearch);
   const [query, setQuery] = useState("비 오는 날 아이와 가기 좋은 실내 체험");
   const [topK, setTopK] = useState(10);
   const [threshold, setThreshold] = useState(0);
@@ -128,6 +128,12 @@ export function RagLab() {
       </form>
 
       <div className="min-w-0 space-y-6">
+        {mockSearch && (
+          <Notice tone="warning" title="검색은 Mock 임베딩을 씁니다">
+            유사도는 정해진 규칙으로 계산한 값이라 실제 임베딩 모델의 검색
+            품질과 다릅니다.
+          </Notice>
+        )}
         <IndexButton />
         {error && (
           <Notice
@@ -162,7 +168,7 @@ export function RagLab() {
             elapsedMs={source === "lab" ? outcome?.elapsedMs : undefined}
             trip={trip}
             fromTrip={source === "trip"}
-            mock={!!mock}
+            mockSearch={!!mockSearch}
           />
         ) : (
           !error && (
@@ -217,14 +223,14 @@ type ReportProps = {
   elapsedMs?: number;
   trip: Trip | null;
   fromTrip: boolean;
-  mock: boolean;
+  mockSearch: boolean;
 };
 function SearchReport({
   result,
   elapsedMs,
   trip,
   fromTrip,
-  mock,
+  mockSearch,
 }: ReportProps) {
   const [view, setView] = useState<"raw" | "hits">("hits");
   const context = new Set(trip?.context.map((p) => p.id));
@@ -240,11 +246,11 @@ function SearchReport({
         <Stat label="최종 결과 (hits)" value={`${result.hits.length}건`} />
         <Stat
           label="캐시 재사용"
-          value={mock ? "사용 안 함" : `${result.cacheHits}건`}
+          value={mockSearch ? "사용 안 함" : `${result.cacheHits}건`}
         />
         <Stat
           label="새 임베딩"
-          value={mock ? "사용 안 함" : `${result.embedded}건`}
+          value={mockSearch ? "사용 안 함" : `${result.embedded}건`}
         />
         <Stat
           label={elapsedMs === undefined ? "임베딩 모델" : "응답 시간"}
@@ -478,7 +484,7 @@ function ScoreBar({
   );
 }
 
-type CompareProps = Omit<ReportProps, "mock" | "elapsedMs"> & {
+type CompareProps = Omit<ReportProps, "mockSearch" | "elapsedMs"> & {
   context: Set<string>;
   used: Set<string>;
 };

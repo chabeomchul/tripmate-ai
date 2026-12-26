@@ -1,8 +1,11 @@
+"use client";
 import type { Trip } from "@/types";
 import { categoryLabels } from "@/components/lib/format";
+import { useTripStore } from "@/stores/trip-store";
 import { Badge } from "@/components/ui/badge";
 
 export function EvidencePanel({ trip }: { trip: Trip }) {
+  const mockSearch = useTripStore((s) => s.config?.mockSearch);
   const { hits, query } = trip.search;
   const used = new Set(
     trip.itinerary.flatMap((d) => d.visits.map((v) => v.place.id)),
@@ -15,6 +18,11 @@ export function EvidencePanel({ trip }: { trip: Trip }) {
         검색어 ‘{query}’와 비슷한 장소를 찾아 일정의 근거로 썼습니다. 유사도는
         검색어와 자료의 가까운 정도, 추천 점수는 여행 조건까지 반영한 값입니다.
       </p>
+      {mockSearch && (
+        <p className="mt-1 text-sm text-basalt">
+          지금은 Mock 검색이라 유사도가 실제 임베딩 모델의 값이 아닙니다.
+        </p>
+      )}
       {hits.length === 0 && (
         <p className="py-6 text-basalt">표시할 검색 근거가 없습니다.</p>
       )}
