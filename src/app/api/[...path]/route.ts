@@ -129,7 +129,11 @@ const failed =
 export async function POST(req: NextRequest) {
   const path = req.nextUrl.pathname.slice(5);
   const origin = req.headers.get("origin");
-  if (origin && new URL(origin).host !== req.headers.get("host"))
+  // "null"처럼 URL이 아닌 Origin도 예외 없이 교차 출처로 거부한다.
+  if (
+    origin &&
+    (!URL.canParse(origin) || new URL(origin).host !== req.headers.get("host"))
+  )
     return error("허용되지 않은 요청입니다.", 403);
   const { id, s } = session(req);
   if (!s) return error("세션이 만료되었습니다. 페이지를 새로고침하세요.", 401);
@@ -168,11 +172,16 @@ export async function POST(req: NextRequest) {
   const threadId = "threadId" in input ? input.threadId : crypto.randomUUID();
   const runId = crypto.randomUUID();
   // 그래프가 실제로 발행하는 노드 이벤트만 한 줄씩 전송한다.
+  // 브라우저가 연결을 끊으면 전송만 멈추고, 실행 결과는 세션에 저장한다.
+  let connected = true;
   const stream = new ReadableStream({
+    cancel() {
+      connected = false;
+    },
     async start(controller) {
       const encode = new TextEncoder();
       function send(data: unknown) {
-        if (controller.desiredSize !== null)
+        if (connected)
           controller.enqueue(encode.encode(safe(data) + "\n"));
       }
       function progress(log: Log) {
@@ -217,7 +226,7 @@ export async function POST(req: NextRequest) {
         send({ type: "error", error: failed });
       } finally {
         s.busy = false;
-        if (controller.desiredSize !== null) controller.close();
+        if (connected) controller.close();
       }
     },
   });
