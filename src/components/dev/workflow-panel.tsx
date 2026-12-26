@@ -5,6 +5,7 @@ import type { Log, Trip } from "@/types";
 import { errorMessage, getJson } from "@/hooks/api";
 import { cn } from "@/components/lib/cn";
 import { durationLabel } from "@/components/lib/format";
+import { logsRemoved } from "@/components/lib/history";
 import {
   displayStatus,
   nodeLabel,
@@ -40,6 +41,8 @@ export function WorkflowPanel() {
     setSource(id);
     setExecutionId(null);
     if (id === LIVE) return;
+    const item = config?.history.find((h) => h.runId === id);
+    if (item && logsRemoved(item)) return setSaved(null);
     setSaved({ status: "loading" });
     let next: Saved;
     try {
@@ -59,15 +62,19 @@ export function WorkflowPanel() {
   }
 
   // 보던 실행 기록의 일정이 삭제되면 실시간으로 돌아간다.
-  const source = config?.history.some((h) => h.runId === chosen)
-    ? chosen
-    : LIVE;
-  const live = source === LIVE;
+  const item = config?.history.find((h) => h.runId === chosen);
+  const source = item ? chosen : LIVE;
+  const live = !item;
   const logs: Log[] = live
     ? run.logs
     : saved?.status === "ready"
       ? saved.trip.executionLogs
       : [];
+  const removed =
+    !!item &&
+    saved?.status !== "loading" &&
+    saved?.status !== "error" &&
+    logsRemoved(item, saved?.trip.executionLogs);
   const tokens = sumTokens(logs);
   const busy = run.status === "streaming";
   const failed = live && run.status === "error";
@@ -94,6 +101,7 @@ export function WorkflowPanel() {
             {config?.history.map((h) => (
               <option key={h.runId} value={h.runId}>
                 {h.title || "제목 없는 실행"} ({h.runId.slice(0, 8)})
+                {logsRemoved(h) && ", 로그 없음"}
               </option>
             ))}
           </select>
@@ -132,17 +140,27 @@ export function WorkflowPanel() {
         </p>
       )}
 
-      <WorkflowGraph
-        logs={logs}
-        selected={nodeName}
-        failed={failed}
-        onSelect={(name) => {
-          setNodeName(name);
-          setExecutionId(null);
-        }}
-      />
+      {/* 로그가 없는 그래프는 모든 노드가 대기로 보이므로 그리지 않는다. */}
+      {removed ? (
+        <div role="status">
+          <Notice title="오래된 실행이라 로그를 지웠습니다">
+            일정마다 최근 실행의 로그만 남깁니다. 이 실행은 정상적으로 끝났고
+            일정은 저장되어 있지만, 노드별 기록과 검색 원본은 볼 수 없습니다.
+          </Notice>
+        </div>
+      ) : (
+        <WorkflowGraph
+          logs={logs}
+          selected={nodeName}
+          failed={failed}
+          onSelect={(name) => {
+            setNodeName(name);
+            setExecutionId(null);
+          }}
+        />
+      )}
 
-      {!logs.length ? (
+      {removed ? null : !logs.length ? (
         <p className="text-basalt">
           아직 받은 실행 기록이 없습니다. 위 버튼으로 실행하거나 지난 실행을
           고르면 노드별 기록이 채워집니다.

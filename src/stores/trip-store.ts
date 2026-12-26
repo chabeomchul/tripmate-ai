@@ -119,6 +119,13 @@ export const useTripStore = create<Store>()((set, get) => {
   const patchRun = (patch: Partial<Run>) =>
     set(({ run }) => ({ run: { ...run, ...patch } }));
 
+  /** 진행 중인 요청을 나눠 쓰지 않고 지금 상태를 새로 묻는다. */
+  async function freshConfig() {
+    const config = normalizeConfig(await getJson<ConfigResponse>("config"));
+    set({ config, configError: null });
+    return config;
+  }
+
   /**
    * 끊긴 요청이 끝났는지 서버에 묻는다. 서버는 결과를 history에 저장한 뒤 busy를 끄므로,
    * busy가 false인데 기록이 없으면 실패했거나 서버에 닿지 않은 것이다.
@@ -126,8 +133,7 @@ export const useTripStore = create<Store>()((set, get) => {
   async function check(pending: Pending): Promise<Check> {
     const { runId, threadId, knownRunIds } = pending;
     // 요청 전에 출발한 응답을 나눠 쓰면 옛 상태로 판단하게 되므로 항상 새로 묻는다.
-    const config = normalizeConfig(await getJson<ConfigResponse>("config"));
-    set({ config, configError: null });
+    const config = await freshConfig();
     const done = config.history.find((h) =>
       runId
         ? h.runId === runId
@@ -429,6 +435,9 @@ export const useTripStore = create<Store>()((set, get) => {
       try {
         await deleteJson(`travel/${threadId}`);
         forget(threadId);
+        // 저장하지 못했던 일정을 지웠으면 그 안내도 사라져야 한다.
+        if (get().config?.storageWarnings?.length)
+          await freshConfig().catch(() => null);
         return null;
       } catch (e) {
         const status = e instanceof ApiError ? e.status : undefined;
@@ -441,10 +450,7 @@ export const useTripStore = create<Store>()((set, get) => {
         // 응답을 못 받았거나 이미 없다고 하면, 정말 사라졌는지 새 목록으로 확인한다.
         if (status !== 0 && status !== 404) return errorMessage(e);
         try {
-          const config = normalizeConfig(
-            await getJson<ConfigResponse>("config"),
-          );
-          set({ config, configError: null });
+          const config = await freshConfig();
           if (config.history.some((h) => h.threadId === threadId))
             return errorMessage(e);
           forget(threadId);
