@@ -225,6 +225,8 @@ describe("Mock 통합", { skip: pending }, () => {
     const res = await post("travel/generate", family(), cookie);
     const reader = res.body!.getReader();
     await reader.read();
+    const running = await (await get("config", cookie)).json();
+    assert.equal(running.busy, true);
     await reader.cancel();
     let status = 409;
     for (let i = 0; i < 100 && status === 409; i++) {
@@ -234,8 +236,9 @@ describe("Mock 통합", { skip: pending }, () => {
       await next.text();
     }
     assert.equal(status, 200);
-    const { history } = await (await get("config", cookie)).json();
+    const { history, busy } = await (await get("config", cookie)).json();
     assert.equal(history.length, 2);
+    assert.equal(busy, false);
   });
 
   test("URL이 아닌 Origin은 500이 아니라 403", async () => {

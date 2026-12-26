@@ -82,6 +82,8 @@ export async function GET(req: NextRequest) {
     }
     const res = NextResponse.json({
       ...config(),
+      // 연결이 끊긴 화면이 서버 실행의 완료 여부를 판단하는 데 쓴다.
+      busy: s.busy,
       history: [...s.runs.values()]
         .reverse()
         .map((t) => ({
