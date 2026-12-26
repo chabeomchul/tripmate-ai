@@ -35,7 +35,7 @@ async function fillDemo(page: Page, budget: number) {
   // 설정을 불러온 뒤에야 기본 날짜가 채워지고 버튼이 켜진다.
   await expect(f.getByRole("button", { name: "일정 만들기" })).toBeEnabled();
   await expect(f.getByLabel("가는 날")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await f.getByLabel("총예산").fill(String(budget));
+  await f.getByRole("textbox", { name: "총예산" }).fill(String(budget));
   await f.getByRole("button", { name: "어린이 늘리기" }).click();
   await f.getByText("맛집 탐방", { exact: true }).click();
   await f.getByText("액티비티", { exact: true }).click();
@@ -80,6 +80,33 @@ test("조건 입력 후 일정 생성", async ({ page }) => {
         page.getByRole("heading", { name, exact: true }),
       ).toBeVisible();
   }
+  await noHorizontalScroll(page);
+});
+
+test("가는 날을 키보드로 이어 입력해도 화면이 유지된다", async ({ page }) => {
+  await page.goto("/");
+  const f = form(page);
+  const submit = f.getByRole("button", { name: "일정 만들기" });
+  await expect(submit).toBeEnabled();
+  const start = f.getByLabel("가는 날");
+  await expect(start).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+
+  // focus()는 첫 칸(연도)에 커서를 둔다. 8자리를 끊지 않고 친다.
+  await start.focus();
+  await page.keyboard.type("20270115", { delay: 50 });
+  await expect(start).toHaveValue("2027-01-15");
+  await expect(f).toBeVisible();
+
+  // 오는 날이 더 빨랐다면 화면이 같은 날로 맞춘다.
+  const end = await f.getByLabel("오는 날").inputValue();
+  const trip = await tripFrom(page, "travel/generate", () => submit.click());
+  expect(trip.preferences.startDate).toBe("2027-01-15");
+  expect(trip.preferences.endDate).toBe(end);
+  expect(trip.itinerary[0].date).toBe("2027-01-15");
+  await expect(
+    page.getByRole("heading", { name: `제주 ${trip.itinerary.length}일 일정` }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^1월 15일/ })).toBeVisible();
   await noHorizontalScroll(page);
 });
 

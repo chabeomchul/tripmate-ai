@@ -117,7 +117,7 @@ pnpm.cmd lint
 선택 실행:
 
 ```powershell
-# 화면 E2E(데스크톱 1440x900, 모바일 390x844). 최초 1회 브라우저 설치
+# 화면 E2E(데스크톱 1440x900, 모바일 390x844). Windows는 설치된 Edge를 쓰고, 그 밖에는 최초 1회 브라우저를 설치합니다
 # Mock 서버를 3100 포트에 빌드·실행하고 끝나면 내립니다.
 pnpm.cmd exec playwright install chromium
 pnpm.cmd exec playwright test -c tests/e2e
