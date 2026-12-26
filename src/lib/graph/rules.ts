@@ -1,6 +1,67 @@
-import type { Category, Day, Place, Preferences } from "@/types";
-import { price } from "@/lib/engine";
-import type { Constraints, Replacement, State } from "./state";
+import {
+  days,
+  type Budget,
+  type Category,
+  type Day,
+  type Place,
+  type Preferences,
+} from "@/types";
+import { budget, price, schedule } from "@/lib/engine";
+import { places } from "@/lib/rag";
+import {
+  dayNumbers,
+  type Constraints,
+  type Replacement,
+  type State,
+  type Wanted,
+} from "./state";
+
+/**
+ * 어떤 일정이든 반드시 드는 비용. 이보다 적은 예산은 재조정으로 해결할 수 없다.
+ * 가능한 예산을 막지 않도록 하루 한 곳, 가장 싼 장소와 숙소만 더해 일부러 낮게 잡는다.
+ */
+export function minimumBudget(p: Preferences): Budget {
+  const cheapest = (hotel: boolean) =>
+    places
+      .filter((place) => (place.category === "hotel") === hotel)
+      .reduce((a, b) => (price(b, p) < price(a, p) ? b : a));
+  const visit = { placeId: cheapest(false).id, reason: "" };
+  const hotel = !p.hotelBooked && days(p) > 1 ? cheapest(true) : undefined;
+  const { itinerary } = schedule(
+    p,
+    dayNumbers(p).map((day) => ({ day, visits: [visit] })),
+    places,
+    hotel,
+  );
+  return budget(p, itinerary, hotel);
+}
+
+const compact = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+// 종류나 대상을 가리킬 뿐 특정 소재를 뜻하지 않는 말
+const genericWord =
+  /^(제주도?|체험|액티비티|카페|맛집|식당|음식점|관광지|명소|장소|곳|투어|여행|추천|아이들?|어린이|청소년|가족)$/;
+const genericEnding = /(체험|액티비티|카페|맛집|식당|투어)$/;
+/** "카트 체험"에서 "카트"처럼 장소를 구분하는 말만 남긴다. */
+export function keywordParts(keyword: string | null) {
+  return (keyword ?? "")
+    .split(/[\s,·/]+/)
+    .filter((word) => word && !genericWord.test(word))
+    .map((word) => compact(word.replace(genericEnding, "")))
+    .filter(Boolean);
+}
+/** 장소의 이름, 설명, 태그에 요청한 소재가 모두 있는지 확인한다. */
+export function matchesKeyword(place: Place, keyword: string | null) {
+  const text = compact(
+    [place.name, place.description, ...place.tags].join(" "),
+  );
+  return keywordParts(keyword).every((part) => text.includes(part));
+}
+export function matchesWanted(
+  place: Place,
+  w: Pick<Wanted, "category" | "keyword">,
+) {
+  return place.category === w.category && matchesKeyword(place, w.keyword);
+}
 
 /** 장소 한 곳이 해당 일차의 사용자 조건을 만족하는지 확인한다. */
 export function allowedOn(place: Place, day: number, c: Constraints) {
@@ -84,7 +145,8 @@ export function matchesReplacement(place: Place, cost: number, r: Replacement) {
   return (
     place.category === r.category &&
     (!r.indoor || place.indoor) &&
-    (r.maxCost === null || cost <= r.maxCost)
+    (r.maxCost === null || cost <= r.maxCost) &&
+    matchesKeyword(place, r.keyword)
   );
 }
 /** 시간·예산 검증(engine) 외에 대화로 받은 조건을 검증한다. */
@@ -122,10 +184,10 @@ export function validateConstraints(
     const count = itinerary
       .filter((d) => w.day === null || d.day === w.day)
       .flatMap((d) => d.visits)
-      .filter((v) => v.place.category === w.category).length;
+      .filter((v) => matchesWanted(v.place, w)).length;
     if (count < w.count)
       errors.push(
-        `${w.day ? w.day + "일차 " : ""}요청 장소 부족 ${labels[w.category]} ${count}/${w.count}곳`,
+        `${w.day ? w.day + "일차 " : ""}요청 장소 부족 ${labels[w.category]}${w.keyword ? ` "${w.keyword}"` : ""} ${count}/${w.count}곳`,
       );
   }
   const before = (n: number) =>
@@ -138,7 +200,9 @@ export function validateConstraints(
         (v) => !old.has(v.place.id) && matchesReplacement(v.place, v.cost, r),
       );
     if (!added)
-      errors.push(`${r.day}일차 교체 장소 부족 ${labels[r.category]}`);
+      errors.push(
+        `${r.day}일차 교체 장소 부족 ${labels[r.category]}${r.keyword ? ` "${r.keyword}"` : ""}`,
+      );
   }
   if (committed)
     for (const d of itinerary) {

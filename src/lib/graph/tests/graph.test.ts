@@ -145,9 +145,9 @@ test("낮은 예산은 무료·저비용 재검색으로 해결한다", async ()
   );
 });
 
-test("불가능한 예산은 2회 재시도 후 안내하고, 예산을 올리면 복구된다", async () => {
+test("맞출 수 없는 예산은 2회 재시도 후 안내하고, 예산을 올리면 복구된다", async () => {
   const c = conversation();
-  const failed = await c.start({ budget: 50000 });
+  const failed = await c.start({ budget: 315000, notes: "카트 추가" });
   assert.equal(failed.isValid, false);
   assert.equal(failed.retryCount, 2);
   assert.ok(failed.validationErrors.some((e) => e.startsWith("예산 초과")));
@@ -266,7 +266,7 @@ test("고정·해제·삭제·교체가 이후 요청에도 유지된다", async
 test("불가능한 변경은 적용하지 않고 이전 유효 일정을 지킨다", async () => {
   const c = conversation();
   const a = await c.start();
-  const b = await c.chat("예산을 5만원으로 줄여줘");
+  const b = await c.chat("예산을 315000원으로 줄여줘. 카트 추가해줘");
   assert.equal(b.isValid, false);
   assert.equal(b.retryCount, 2);
   assert.deepEqual(b.itinerary, a.itinerary);

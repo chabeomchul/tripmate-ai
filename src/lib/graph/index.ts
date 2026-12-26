@@ -20,6 +20,15 @@ function afterValidation(state: State): Route {
     reason: `재조정 한도 ${max}회를 모두 사용`,
   };
 }
+function afterParsing(state: State): Route {
+  // 요청 해석이 끝난 시점의 오류는 최소 비용이 예산을 넘는 경우뿐이다.
+  return state.validationErrors.length
+    ? {
+        nextNode: "requestUserAdjustment",
+        reason: "최소 비용이 예산을 넘어 재조정으로 해결할 수 없음",
+      }
+    : { nextNode: "retrievePlaces", reason: "계획 가능한 조건" };
+}
 const to =
   (nextNode: string, reason = "고정된 다음 단계") =>
   (): Route => ({ nextNode, reason });
@@ -42,12 +51,7 @@ export async function forgetSession(sessionId: string) {
 export const graph = new StateGraph(TripState)
   .addNode(
     "parseRequest",
-    observed(
-      "parseRequest",
-      ["input"],
-      work.parseRequest,
-      to("retrievePlaces"),
-    ),
+    observed("parseRequest", ["input"], work.parseRequest, afterParsing),
   )
   .addNode(
     "retrievePlaces",
@@ -131,7 +135,11 @@ export const graph = new StateGraph(TripState)
     ),
   )
   .addEdge(START, "parseRequest")
-  .addEdge("parseRequest", "retrievePlaces")
+  .addConditionalEdges(
+    "parseRequest",
+    (state: State) => afterParsing(state).nextNode as "retrievePlaces",
+    ["retrievePlaces", "requestUserAdjustment"],
+  )
   .addEdge("retrievePlaces", "rankPlaces")
   .addEdge("rankPlaces", "generateItinerary")
   .addEdge("generateItinerary", "buildSchedule")

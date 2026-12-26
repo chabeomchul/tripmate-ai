@@ -8,7 +8,12 @@ import {
 } from "@/types";
 import { budget, open, price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
-import { allowedOn, interestCategories, matchesReplacement } from "./rules";
+import {
+  allowedOn,
+  interestCategories,
+  matchesReplacement,
+  matchesWanted,
+} from "./rules";
 import {
   dayNumbers,
   type Constraints,
@@ -165,19 +170,11 @@ export function planLocally(input: PlanInput): {
   function insertBest(
     day: number,
     accept: (place: Place) => boolean,
-    keyword: string | null = null,
     at?: number,
   ) {
     const visits = plan.get(day)!;
     let best: { value: number; visits: Draft["visits"] } | null = null;
     for (const place of candidates(day, accept)) {
-      const bonus =
-        keyword &&
-        [place.name, place.description, ...place.tags]
-          .join(" ")
-          .includes(keyword)
-          ? 5
-          : 0;
       const slots =
         at === undefined ? visits.map((_, i) => i).concat(visits.length) : [at];
       for (const slot of slots) {
@@ -187,7 +184,7 @@ export function planLocally(input: PlanInput): {
         });
         const result = simulate(day, next);
         if (!fitsDay(p, result)) continue;
-        const value = dayScore(result) + bonus;
+        const value = dayScore(result);
         if (!best || value > best.value) best = { value, visits: next };
       }
     }
@@ -196,7 +193,16 @@ export function planLocally(input: PlanInput): {
   }
   function isWanted(place: Place, day: number) {
     return c.wanted.some(
-      (w) => w.category === place.category && (w.day === null || w.day === day),
+      (w) => matchesWanted(place, w) && (w.day === null || w.day === day),
+    );
+  }
+  /** 이 장소가 채우고 있는 요청 소재. 다른 장소로 바꿔도 같은 소재여야 한다. */
+  function themes(place: Place, day: number) {
+    return c.wanted.filter(
+      (w) =>
+        w.keyword &&
+        matchesWanted(place, w) &&
+        (w.day === null || w.day === day),
     );
   }
   /** 요청한 종류이거나, 관심사를 채우는 마지막 한 곳이면 다른 종류로 바꾸지 않는다. */
@@ -218,6 +224,7 @@ export function planLocally(input: PlanInput): {
       .map((v) => byId.get(v.placeId)!)
       .sort(
         (a, b) =>
+          themes(a, day).length - themes(b, day).length ||
           Number(isKept(a, day)) - Number(isKept(b, day)) ||
           value(a) - value(b),
       );
@@ -296,21 +303,26 @@ export function planLocally(input: PlanInput): {
       r.day,
       visits.filter((v) => v.placeId !== r.placeId),
     );
-    if (index < 0 || !insertBest(r.day, accept, r.keyword, index))
-      insertBest(r.day, accept, r.keyword);
+    if (index < 0 || !insertBest(r.day, accept, index))
+      insertBest(r.day, accept);
   }
   // 3. 첫 계획에서는 빈 날부터 채우므로 정리는 기존 일정이 있을 때만 의미가 있다.
   editable.forEach(trim);
-  // 4. 사용자가 추가를 요청한 종류를 먼저 배치한다.
-  for (const w of c.wanted) {
+  // 4. 사용자가 추가를 요청한 종류를 먼저 배치한다. 소재가 있는 요청이 종류 전체 수도 채운다.
+  for (const w of [...c.wanted].sort(
+    (a, b) => Number(!a.keyword) - Number(!b.keyword),
+  )) {
     const inScope =
       w.day === null ? editable : editable.filter((d) => d === w.day);
     const count = () =>
       dayNumbers(p)
         .filter((d) => w.day === null || d === w.day)
         .flatMap((d) => plan.get(d)!)
-        .filter((v) => byId.get(v.placeId)?.category === w.category).length;
-    const accept = (place: Place) => place.category === w.category;
+        .filter((v) => {
+          const place = byId.get(v.placeId);
+          return place && matchesWanted(place, w);
+        }).length;
+    const accept = (place: Place) => matchesWanted(place, w);
     for (let turn = 0; count() < w.count && turn < w.count * 7; turn++) {
       const day = [...inScope].sort(
         (a, b) => plan.get(a)!.length - plan.get(b)!.length,
@@ -320,7 +332,7 @@ export function planLocally(input: PlanInput): {
       const full = () =>
         plan.get(day)!.length >= (c.maxVisitsPerDay ?? Infinity);
       // 자리가 없으면 덜 중요한 장소를 하나씩 빼 보고, 그래도 안 되면 되돌린다.
-      while (full() || !insertBest(day, accept, w.keyword)) {
+      while (full() || !insertBest(day, accept)) {
         const droppable = plan
           .get(day)!
           .some(
@@ -412,11 +424,13 @@ export function planLocally(input: PlanInput): {
           if (!place || locks.includes(place.id)) return;
           const cost = price(place, p);
           const alternatives = candidates(day, (other) =>
-            isKept(place, day) ||
-            input.replacements.some((r) => r.day === day) ||
-            ["restaurant", "cafe"].includes(place.category)
-              ? other.category === place.category
-              : ["sight", "activity"].includes(groupOf(other.category)),
+            !themes(place, day).every((w) => matchesWanted(other, w))
+              ? false
+              : isKept(place, day) ||
+                  input.replacements.some((r) => r.day === day) ||
+                  ["restaurant", "cafe"].includes(place.category)
+                ? other.category === place.category
+                : ["sight", "activity"].includes(groupOf(other.category)),
           );
           for (const other of alternatives) {
             const next = visits.with(i, {
