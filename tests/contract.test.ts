@@ -68,7 +68,11 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
     process.env = saved;
   });
   for (const name of Object.keys(process.env))
-    if (/^(OPENAI|ANTHROPIC)_|^LLM_PROVIDER$|^ENABLE_/.test(name))
+    if (
+      /^(OPENAI|ANTHROPIC)_|^(LLM|EMBEDDING)_PROVIDER$|^LOCAL_EMBEDDING_|^ENABLE_/.test(
+        name,
+      )
+    )
       delete process.env[name];
   assert.equal(config().provider, "openai");
   process.env.LLM_PROVIDER = "anthropic";
@@ -84,6 +88,7 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
     configured: true,
     invalidSettings: [],
     model: "claude-opus-5-6",
+    embeddingProvider: "mock",
     embedding: "Mock",
   });
   process.env.ENABLE_MOCK_SEARCH = "false";
@@ -96,13 +101,47 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
   assert.equal(config().mockSearch, true);
 });
 
+test("로컬 임베딩은 OpenAI 키 없이 실제 검색을 켠다", (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  for (const name of Object.keys(process.env))
+    if (
+      /^(OPENAI|ANTHROPIC)_|^(LLM|EMBEDDING)_PROVIDER$|^LOCAL_EMBEDDING_|^ENABLE_/.test(
+        name,
+      )
+    )
+      delete process.env[name];
+  process.env.LLM_PROVIDER = "anthropic";
+  process.env.ANTHROPIC_API_KEY = "test-only-not-a-real-key";
+  assert.equal(config().embeddingProvider, "openai", "비우면 openai");
+  assert.equal(config().configured, false);
+  process.env.EMBEDDING_PROVIDER = " Local ";
+  assert.equal(config().embeddingProvider, "local");
+  assert.equal(config().mockSearch, false);
+  assert.equal(config().configured, true);
+  process.env.LOCAL_EMBEDDING_MODEL = "team/model";
+  assert.equal(config().embedding, "team/model");
+  process.env.ENABLE_MOCK_SEARCH = "true";
+  assert.equal(config().embeddingProvider, "mock", "명시한 Mock이 우선");
+  process.env.ENABLE_MOCK_SEARCH = "false";
+  process.env.EMBEDDING_PROVIDER = "claude";
+  assert.equal(config().configured, false);
+  assert.deepEqual(config().invalidSettings, ["EMBEDDING_PROVIDER"]);
+});
+
 test("LLM_PROVIDER와 Mock 설정은 공백과 대소문자를 무시하고 틀린 값은 거부한다", (t) => {
   const saved = { ...process.env };
   t.after(() => {
     process.env = saved;
   });
   for (const name of Object.keys(process.env))
-    if (/^(OPENAI|ANTHROPIC)_|^LLM_PROVIDER$|^ENABLE_/.test(name))
+    if (
+      /^(OPENAI|ANTHROPIC)_|^(LLM|EMBEDDING)_PROVIDER$|^LOCAL_EMBEDDING_|^ENABLE_/.test(
+        name,
+      )
+    )
       delete process.env[name];
   process.env.OPENAI_API_KEY = "test-only-not-a-real-key";
   process.env.ANTHROPIC_API_KEY = "test-only-not-a-real-key";

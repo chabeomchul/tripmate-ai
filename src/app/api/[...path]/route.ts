@@ -91,13 +91,11 @@ export async function GET(req: NextRequest) {
       ...config(),
       // 연결이 끊긴 화면이 서버 실행의 완료 여부를 판단하는 데 쓴다.
       busy: s.busy,
-      history: [...s.runs.values()]
-        .reverse()
-        .map((t) => ({
-          runId: t.runId,
-          threadId: t.threadId,
-          title: t.userRequest || t.preferences.startDate,
-        })),
+      history: [...s.runs.values()].reverse().map((t) => ({
+        runId: t.runId,
+        threadId: t.threadId,
+        title: t.userRequest || t.preferences.startDate,
+      })),
     });
     res.cookies.set("tripmate", id, {
       httpOnly: true,
@@ -138,7 +136,7 @@ const searchSchema = z.object({
 /** 틀린 설정값의 변수 이름, 또는 선택한 LLM과 검색 설정에서 실제로 빠진 키만 안내한다. */
 function settingsMessage({
   provider,
-  mockSearch,
+  embeddingProvider,
   invalidSettings,
 }: ReturnType<typeof config>) {
   if (invalidSettings.length)
@@ -148,14 +146,16 @@ function settingsMessage({
         .map((name) =>
           name === "LLM_PROVIDER"
             ? `${name}: anthropic 또는 openai`
-            : `${name}: true 또는 false`,
+            : name === "EMBEDDING_PROVIDER"
+              ? `${name}: local 또는 openai`
+              : `${name}: true 또는 false`,
         )
         .join(", ")
     );
   if (provider === "anthropic" && !process.env.ANTHROPIC_API_KEY?.trim())
     return "Anthropic 키(ANTHROPIC_API_KEY)를 설정하거나 Mock 모드를 명시적으로 켜세요.";
-  if (provider === "anthropic" && !mockSearch)
-    return "검색에 쓸 OpenAI 키(OPENAI_API_KEY)를 설정하거나 ENABLE_MOCK_SEARCH=true로 Mock 검색을 켜세요.";
+  if (provider === "anthropic" && embeddingProvider === "openai")
+    return "검색에 쓸 OpenAI 키(OPENAI_API_KEY)를 설정하거나 EMBEDDING_PROVIDER=local로 바꾸거나 ENABLE_MOCK_SEARCH=true로 Mock 검색을 켜세요.";
   return "OpenAI 키(OPENAI_API_KEY)를 설정하거나 Mock 모드를 명시적으로 켜세요.";
 }
 export async function POST(req: NextRequest) {
@@ -171,8 +171,7 @@ export async function POST(req: NextRequest) {
   if (!s) return error("세션이 만료되었습니다. 페이지를 새로고침하세요.", 401);
   const body = await req.json().catch(() => null);
   const cfg = config();
-  if (!cfg.configured)
-    return error(settingsMessage(cfg), 503);
+  if (!cfg.configured) return error(settingsMessage(cfg), 503);
   if (path === "knowledge/index" || path === "search") {
     if (!cfg.debug) return error("개발자 모드가 꺼져 있습니다.", 403);
     try {
@@ -220,8 +219,7 @@ export async function POST(req: NextRequest) {
     async start(controller) {
       const encode = new TextEncoder();
       function send(data: unknown) {
-        if (connected)
-          controller.enqueue(encode.encode(safe(data) + "\n"));
+        if (connected) controller.enqueue(encode.encode(safe(data) + "\n"));
       }
       function progress(log: Log) {
         const {
