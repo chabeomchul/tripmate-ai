@@ -52,13 +52,18 @@ function nearby(place: Place, text: string) {
   return areas.some(([word, regions]) => text.includes(word) && regions.includes(place.region));
 }
 
+export function mentions(place: Place, query: string) {
+  return place.tags.filter((tag) => query.includes(tag)).length;
+}
+
 // 최종 점수 = 유사도 + 관심사·예산·위치·가족·무료 가산점. 유사도(similarity)와 점수(score)는 다른 값이다.
 export function score(place: Place, similarity: number, o: SearchOptions) {
   const p = o.preferences;
   const request = `${o.query} ${p?.notes ?? ""}`;
   let total = similarity;
   // 키워드 일치 보강: 질문에 적힌 태그("카트", "녹차")를 가진 장소를 우대한다.
-  if (place.tags.some((tag) => o.query.includes(tag))) total += 0.2;
+  // 일치한 조건이 많을수록 우대하되, 태그 나열이 점수를 지배하지 않도록 2개까지만 센다.
+  total += 0.2 * Math.min(2, mentions(place, o.query));
   if (p) {
     if (p.interests.some((i) => interestTags[i].some((t) => place.tags.includes(t)))) total += 0.12;
     // 전체 예산에서 차지하는 비중이 클수록 가산점이 줄어든다.
