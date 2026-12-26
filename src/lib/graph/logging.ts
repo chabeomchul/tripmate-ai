@@ -83,7 +83,11 @@ export function observed(
       status: "running",
       startedAt,
       input: Object.fromEntries(inputKeys.map((k) => [k, brief(state[k])])),
-      retryCount: nodeName === "parseRequest" ? 0 : state.retryCount,
+      // 수정 노드가 회차를 시작하므로 자신이 만드는 회차로 적는다.
+      retryCount:
+        nodeName === "parseRequest"
+          ? 0
+          : state.retryCount + Number(nodeName === "reviseItinerary"),
     };
     run.emit(base);
     function finish(entry: Partial<Log>) {

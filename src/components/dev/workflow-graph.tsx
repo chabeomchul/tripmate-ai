@@ -196,7 +196,11 @@ export function WorkflowGraph({
         fitViewOptions={{ padding: "28px" }}
       >
         <Background color="#c9dde2" gap={22} />
-        <Controls showInteractive={false} />
+        {/* 세로로 긴 모바일 배치에서는 왼쪽 아래에 노드가 있어 빈 오른쪽 위에 둔다. */}
+        <Controls
+          showInteractive={false}
+          position={isNarrow ? "top-right" : "bottom-left"}
+        />
       </ReactFlow>
     </div>
   );
