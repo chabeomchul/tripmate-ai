@@ -70,10 +70,15 @@ export class ScoredRetriever extends BaseRetriever {
   }
 }
 
+// 질문과 문서를 다르게 임베딩하는 모델(e5)은 질문 여러 개용 메서드를 따로 제공한다.
+type QueryBatch = EmbeddingsInterface & {
+  embedQueries?: (texts: string[]) => Promise<number[][]>;
+};
+
 // 여러 카테고리에서 같은 질문을 반복 검색하므로 질문 벡터를 재사용해 API 호출을 줄인다.
 export class QueryMemo extends Embeddings {
   private memo = new Map<string, number[]>();
-  constructor(private base: EmbeddingsInterface) {
+  constructor(private base: QueryBatch) {
     super({});
   }
   embedDocuments(texts: string[]) {
@@ -83,7 +88,7 @@ export class QueryMemo extends Embeddings {
   async prime(queries: string[]) {
     const missing = queries.filter((q) => !this.memo.has(q));
     if (!missing.length) return;
-    const vectors = await this.base.embedDocuments(missing);
+    const vectors = await (this.base.embedQueries?.(missing) ?? this.base.embedDocuments(missing));
     missing.forEach((q, i) => this.memo.set(q, vectors[i]));
     while (this.memo.size > 200) this.memo.delete(this.memo.keys().next().value!);
   }
