@@ -9,3 +9,6 @@ next-env.d.ts
 .work/
 playwright-report/
 test-results/
+
+# next dev가 만드는 파일
+/AGENTS.md

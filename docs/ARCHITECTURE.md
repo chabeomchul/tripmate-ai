@@ -11,7 +11,8 @@ flowchart LR
   G[LangGraph<br/>runTrip]
   R[RAG<br/>search · ensureIndex]
   E[engine<br/>일정 · 예산 · 검증]
-  O[(OpenAI)]
+  L[(LLM<br/>Claude 또는 OpenAI)]
+  M[(OpenAI 임베딩)]
   D[(장소 데이터<br/>임베딩 캐시)]
 
   UI -->|POST| API
@@ -20,10 +21,20 @@ flowchart LR
   API -->|debug| R
   G --> R
   G --> E
-  G -->|실제 모드만| O
-  R -->|실제 모드만| O
+  G -->|전체 Mock이 아니면| L
+  R -->|실제 검색만| M
   R --> D
 ```
+
+LLM과 검색 임베딩은 따로 고릅니다. LLM은 `LLM_PROVIDER`로 정하고, 임베딩은 Anthropic에 해당 API가 없어 항상 OpenAI를 씁니다. 그래서 Claude를 쓰더라도 실제 검색에는 `OPENAI_API_KEY`가 필요합니다.
+
+| 모드 | 설정 | LLM(`G → L`) | 임베딩(`R → M`) |
+| --- | --- | --- | --- |
+| 전체 Mock | `ENABLE_MOCK_MODE=true` | 호출 안 함(규칙) | 호출 안 함(Mock) |
+| 실제 LLM + Mock 검색 | `ENABLE_MOCK_SEARCH=true` | 호출 | 호출 안 함(Mock) |
+| 전체 실제 | 둘 다 `false` | 호출 | 호출 |
+
+실제 호출에는 비용이 듭니다. 장소 임베딩은 `.cache/embeddings`에 저장해 재사용하고, 바뀐 장소만 다시 임베딩합니다.
 
 ## 그래프 분기
 
@@ -37,12 +48,23 @@ flowchart TD
   BS --> CB[calculateBudget]
   CB --> V{validateItinerary}
   V -->|통과| F[finalizeItinerary]
-  V -->|실패, 재시도 2회 미만| RV[reviseItinerary]
+  V -->|실패, 재시도 한도 미만| RV[reviseItinerary]
   RV --> RT
   V -->|실패, 한도 도달| U[requestUserAdjustment]
   F --> X([끝])
   U --> X
 ```
+
+재시도 한도는 `MAX_RETRY_COUNT`(기본 2)입니다. 실제 모드에서 LLM을 부르는 노드는 네 곳입니다.
+
+| 노드 | 역할별 모델 | 최대 호출 |
+| --- | --- | --- |
+| `parseRequest` | `PARSE`(생성), `CHAT`(변경) | 1회. 조건 없는 버튼 동작은 0회 |
+| `retrievePlaces` | `PLANNER` | 시도마다 3회(검색 도구) |
+| `generateItinerary` | `PLANNER` | 시도마다 4회(계산 도구 3회 + 최종 답) |
+| `reviseItinerary` | `REVISION` | 재조정마다 1회 |
+
+통신 오류로 다시 보내는 요청은 이 횟수에 포함하지 않았습니다. 방문지를 바꿀 필요가 없는 변경은 `retrievePlaces`와 `generateItinerary`에서 LLM을 부르지 않습니다.
 
 핵심 원칙: LLM은 **후보 ID와 이유**만 고르고(`Draft`), 시간·요금·검증은 결정적인 코드(`engine`)가 담당합니다. 검색 결과에 없는 ID는 `schedule`에서 차단됩니다.
 
