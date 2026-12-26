@@ -10,6 +10,7 @@ import {
   travel,
   validate,
 } from "../src/lib/engine";
+import { places } from "../src/lib/rag";
 import type { Draft, Preferences } from "../src/types";
 import { family, place } from "./helpers";
 
@@ -214,4 +215,127 @@ test("TC25 재조정 전후 예산 비교", () => {
   );
   const after = budget(p, itinerary, hotel);
   assert.equal(before.summary.total - after.total, 25000);
+});
+
+// ---- 식사 시간 ----
+const real = (id: string) => places.find((x) => x.id === id)!;
+const cheapHotel = places.find((x) => x.name.includes("올레마루"))!;
+/** 실제 장소로 하루를 계산한다. 방문지는 [장소 ID, 이유] 또는 ID로 적는다. */
+function oneDay(
+  visits: (string | [string, string])[],
+  over: Partial<Preferences> = {},
+  day = 1,
+) {
+  const p = family({ budget: 600000, ...over });
+  const { itinerary } = schedule(
+    p,
+    [
+      {
+        day,
+        visits: visits.map((v) =>
+          typeof v === "string"
+            ? { placeId: v, reason: "" }
+            : { placeId: v[0], reason: v[1] },
+        ),
+      },
+    ],
+    places,
+    cheapHotel,
+  );
+  return itinerary[0];
+}
+const arrivals = (d: ReturnType<typeof oneDay>) =>
+  d.visits.map((v) => v.arrival);
+// 올래국수, 함덕해수욕장, 용두암, 삼대국수회관
+const reported = ["res-001", "att-012", "att-025", "res-003"];
+
+test("두 번째 음식점은 저녁 시간에 시작하고 앞 일정은 그대로다", () => {
+  const d = oneDay(reported);
+  assert.deepEqual(arrivals(d), ["10:11", "11:53", "13:59", "17:30"]);
+  assert.equal(d.visits[3].departure, "18:30");
+  assert.ok(d.endArrival <= "20:00");
+  // 이동 시간은 기다린 시간과 섞지 않는다.
+  assert.equal(d.visits[3].travelMinutes, 9);
+});
+
+test("음식점이 한 곳이거나 이미 저녁이면 늦추지 않는다", () => {
+  assert.equal(
+    oneDay(["att-012", "res-003"]).visits[1].arrival < "14:00",
+    true,
+  );
+  const late = oneDay(["res-001", "att-012", "res-003"], { arrival: "16:00" });
+  assert.ok(late.visits[2].arrival > "17:30");
+});
+
+test("17:30이 안 되면 17시까지 당겨 보고, 그래도 안 되면 원래 시각을 지킨다", () => {
+  const natural = "14:38";
+  // 18시에 닫는 자매국수는 17:00에 시작해야 한 시간을 채운다.
+  assert.equal(
+    oneDay(["res-001", "att-012", "att-025", "res-002"]).visits[3].arrival,
+    "17:00",
+  );
+  // 17시에 닫는 음식점, 이른 하루 종료, 마지막 날 출발 시각
+  const closing = oneDay(["res-003", "att-012", "att-025", "res-001"]);
+  assert.ok(closing.visits[3].arrival < "16:00");
+  assert.equal(
+    oneDay(reported, { dayEnd: "17:30" }).visits[3].arrival,
+    natural,
+  );
+  const last = oneDay(reported, { departure: "18:00" }, 3);
+  assert.ok(last.visits[3].arrival < "16:00");
+  assert.ok(last.endArrival <= "16:30");
+  const lateFlight = oneDay(reported, { departure: "21:00" }, 3);
+  assert.equal(lateFlight.visits[3].arrival, "17:30");
+  // 저녁 뒤 방문지가 문을 닫게 되면 늦추지 않는다.
+  const closed = { ...real("att-025"), id: "x", closeTime: "18:00" };
+  const { itinerary } = schedule(
+    family(),
+    [
+      {
+        day: 1,
+        visits: ["res-001", "att-012", "res-003", "x"].map((placeId) => ({
+          placeId,
+          reason: "",
+        })),
+      },
+    ],
+    [...places, closed],
+    cheapHotel,
+  );
+  assert.ok(itinerary[0].visits[2].arrival < "15:00");
+});
+
+test("이유의 식사 시간이 실제 도착 시각과 다르면 내보내지 않는다", () => {
+  const dayEnd = "17:30";
+  const reason = (text: string, over: Partial<Preferences> = { dayEnd }) =>
+    oneDay([...reported.slice(0, 3), ["res-003", text]], over).visits[3].reason;
+  // 14:38 도착
+  const wrong = reason("숙소와 가까워 저녁을 먹기에 좋습니다.");
+  assert.doesNotMatch(wrong, /저녁/);
+  assert.ok(wrong.length > 5, "빈 이유를 내보내지 않는다");
+  assert.equal(
+    reason("고기국수로 유명합니다. 저녁 식사로 좋습니다."),
+    "고기국수로 유명합니다.",
+  );
+  assert.doesNotMatch(reason("아침 식사로 든든합니다."), /아침/);
+  for (const ok of ["늦은 점심으로 좋습니다.", "고기국수 전문점입니다."])
+    assert.equal(reason(ok), ok);
+  // 17:30으로 늦춰지면 같은 이유가 맞는 말이 된다.
+  const dinner = "저녁을 먹기에 좋습니다";
+  assert.equal(reason(dinner, {}), dinner);
+  assert.doesNotMatch(reason("점심으로 좋습니다", {}), /점심/);
+});
+
+test("식사 전후를 말하는 이유는 순서가 맞으면 그대로 둔다", () => {
+  const reason = (text: string) =>
+    oneDay(["res-001", "att-012", ["att-025", text]]).visits[2].reason;
+  // 13:59 도착
+  for (const ok of [
+    "점심 식사 후 산책하기 좋습니다",
+    "점심을 먹고 들르기 좋습니다",
+    "저녁 식사 전에 들르기 좋습니다",
+  ])
+    assert.equal(reason(ok), ok);
+  assert.doesNotMatch(reason("저녁 식사 후 산책하기 좋습니다"), /저녁/);
+  assert.doesNotMatch(reason("아침 산책에 좋습니다"), /아침/);
 });

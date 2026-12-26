@@ -127,12 +127,18 @@ export function planLocally(input: PlanInput): {
       minutes(p.dayStart),
       day.day === 1 ? minutes(p.arrival) : 0,
     );
+    const meals = day.visits.filter((v) => v.place.category === "restaurant");
     day.visits.forEach((v, i) => {
       const at = minutes(v.arrival);
       total += score(v.place) - v.travelMinutes / 25;
       total -= Math.max(0, at - last - v.travelMinutes) / 60;
       if (v.place.category === "restaurant") {
-        const offset = Math.min(Math.abs(at - 735), Math.abs(at - 1080));
+        // 두 곳 이상이면 마지막은 저녁이다. 점심 두 번이 되는 순서를 고르지 않는다.
+        const isDinner = meals.length > 1 && v === meals.at(-1);
+        const offset = Math.min(
+          isDinner ? Infinity : Math.abs(at - 735),
+          Math.abs(at - 1080),
+        );
         total -= Math.max(0, offset - 60) / 60;
       }
       const previous = day.visits[i - 1]?.place.category;

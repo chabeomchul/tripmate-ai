@@ -367,6 +367,23 @@ test("채팅 변경은 요청하지 않은 날을 보존한다", async () => {
   assert.equal(b.itinerary[1].visits.length, a.itinerary[1].visits.length + 1);
 });
 
+test("시각과 맞지 않는 식사 이유는 재조정 없이 빼고 내보낸다", async () => {
+  respond({}, (b) => {
+    if (!isPlan(b) || !hasResults(b)) return null;
+    const draft = plan(b);
+    for (const d of draft.days)
+      for (const v of d.visits) v.reason = "저녁을 먹기에 좋습니다";
+    return { json: draft };
+  });
+  const t = trip((await run("claude-meal")).result);
+  assert.ok(t.isValid, t.finalResponse);
+  assert.equal(t.retryCount, 0);
+  for (const v of t.itinerary.flatMap((d) => d.visits)) {
+    assert.ok(v.arrival < "17:00" && v.reason, v.arrival);
+    assert.doesNotMatch(v.reason, /저녁/);
+  }
+});
+
 test("요청한 소재가 아닌 장소를 고르면 성공으로 확정하지 않는다", async () => {
   respond();
   const a = trip((await run("claude-keyword")).result);

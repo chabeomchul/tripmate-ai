@@ -1,9 +1,14 @@
 import type { Trip } from "@/types";
 import type { describeMode } from "./ai-mode";
 import { costRows, dateLabel, minutesLabel, peopleLabel, won } from "./format";
+import { spareLabel, spareTimes } from "./spare-time";
 
 // 표 안의 세로줄과 줄바꿈은 Markdown 표를 깨뜨린다.
 const cell = (text: string) => text.replaceAll("|", "\\|").replace(/\s+/g, " ");
+
+// 이동 시간 뒤에 여유 시간이 있을 때만 덧붙인다.
+const travelText = (minutes: number, spare: number) =>
+  [minutesLabel(minutes), spareLabel(spare)].filter(Boolean).join(", ");
 
 export function tripToMarkdown(
   trip: Trip,
@@ -32,17 +37,18 @@ export function tripToMarkdown(
     );
   if (trip.finalResponse && !trip.restored) lines.push(trip.finalResponse, "");
   for (const day of trip.itinerary) {
+    const spare = spareTimes(day, p);
     lines.push(
       `## ${day.day}일차, ${dateLabel(day.date)}`,
       "",
       "| 시간 | 장소 | 이동(추정) | 비용 | 추천 이유 |",
       "| --- | --- | --- | --- | --- |",
       ...day.visits.map(
-        (v) =>
-          `| ${v.arrival}~${v.departure} | ${cell(v.place.name)} | ${minutesLabel(v.travelMinutes)} | ${won(v.cost)} | ${cell(v.reason)} |`,
+        (v, i) =>
+          `| ${v.arrival}~${v.departure} | ${cell(v.place.name)} | ${travelText(v.travelMinutes, spare.visits[i])} | ${won(v.cost)} | ${cell(v.reason)} |`,
       ),
       "",
-      `도착 ${day.endArrival} (마지막 이동 약 ${minutesLabel(day.endTravelMinutes)})`,
+      `도착 ${day.endArrival} (마지막 이동 약 ${travelText(day.endTravelMinutes, spare.end)})`,
       "",
     );
   }
