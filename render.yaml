@@ -1,0 +1,24 @@
+# Render 무료 서버에 올리는 체험판. Mock 모드라 API 키가 필요 없고 AI 비용도 나가지 않는다.
+# 키(ANTHROPIC_API_KEY 등)를 여기에 넣지 않는다. 로그인 기능이 없어 누구나 비용을 쓸 수 있다.
+services:
+  - type: web
+    name: tripmate-ai
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # 제출한 링크의 내용이 저절로 바뀌지 않도록 다시 배포할 때는 Render 화면에서 직접 누른다.
+    autoDeployTrigger: "off"
+    buildCommand: npx -y pnpm@12.25.1 install --frozen-lockfile && npx -y pnpm@12.25.1 build
+    # package.json의 start는 이 PC에서만 열리므로 외부 접속용 주소로 직접 실행한다. 포트는 Render의 PORT를 쓴다.
+    startCommand: node node_modules/next/dist/bin/next start -H 0.0.0.0
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 26.14.0
+      - key: ENABLE_MOCK_MODE
+        value: "true"
+      - key: ENABLE_DEBUG_MODE
+        value: "true"
+      - key: PLACE_DATA
+        value: tour
