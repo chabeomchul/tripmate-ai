@@ -8,6 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
+    "places:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-places.ts",
     "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts src/stores/*.test.ts"
   },
   "dependencies": {

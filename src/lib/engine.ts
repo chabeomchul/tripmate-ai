@@ -33,10 +33,25 @@ export function travel(
     (mode === "대중교통" ? 15 : mode === "도보" ? 0 : 5)
   );
 }
+/** 닫는 시각(분). 여는 시각보다 이르면 자정을 넘겨 다음 날 닫는 곳이다. */
+function closing(place: Place) {
+  const close = minute(place.closeTime);
+  return close > minute(place.openTime) ? close : close + 1440;
+}
+/** n일차의 날짜(YYYY-MM-DD) */
+export function dateOf(p: Preferences, day: number) {
+  return new Date(Date.parse(p.startDate) + (day - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+}
+/** 정기 휴무 요일인지 확인한다. */
+export function closedOn(place: Place, date: string) {
+  return !!place.closedWeekdays?.includes(new Date(date).getUTCDay());
+}
 export function open(place: Place, start: string, end: string) {
   return (
     minute(start) >= minute(place.openTime) &&
-    minute(end) <= minute(place.closeTime) &&
+    minute(end) <= closing(place) &&
     minute(end) - minute(start) >= place.durationMinutes
   );
 }
@@ -187,7 +202,7 @@ export function schedule(
           stops.every(
             ({ place }, i) =>
               i < dinnerIndex ||
-              later[i] + place.durationMinutes <= minute(place.closeTime),
+              later[i] + place.durationMinutes <= closing(place),
           );
         if (!possible) continue;
         starts = later;
@@ -203,9 +218,7 @@ export function schedule(
     }));
     return {
       day,
-      date: new Date(Date.parse(p.startDate) + (day - 1) * 86400000)
-        .toISOString()
-        .slice(0, 10),
+      date: dateOf(p, day),
       visits: result,
       endArrival: clock(endOf(starts)),
       endTravelMinutes,
@@ -304,6 +317,7 @@ export function validate(
       seen.add(a.id);
       if (!open(a, v.arrival, v.departure))
         errors.push("영업시간 위반 " + a.name);
+      if (closedOn(a, d.date)) errors.push("휴무일 방문 " + a.name);
       if (minute(v.arrival) < time) errors.push("시간 중복 " + a.name);
       if (minute(v.arrival) < time + v.travelMinutes)
         errors.push("이동 시간 부족 " + a.name);
