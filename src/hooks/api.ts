@@ -10,6 +10,9 @@ export class ApiError extends Error {
   }
 }
 
+/** 요청을 보낸 뒤 결과를 모르는 상태. 서버는 연결이 끊겨도 실행을 마치고 저장한다. */
+export class DisconnectedError extends ApiError {}
+
 const offline =
   "서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도하세요.";
 
@@ -47,29 +50,40 @@ type StreamEvent =
   | { type: "result"; trip: Trip }
   | { type: "error"; error: string };
 
-/** result 이벤트를 받은 경우에만 성공이다. 그 전에 끊긴 스트림은 오류로 처리한다. */
+/**
+ * result 이벤트를 받은 경우에만 성공이다. 서버가 실패를 알리면 ApiError,
+ * 결과를 모른 채 끊기면 DisconnectedError를 던져 재전송 여부를 구분하게 한다.
+ */
 export async function streamTrip(
   path: string,
   body: unknown,
   onLog: (log: Log) => void,
 ) {
-  const res = await request(path, post(body));
-  if (!res.body) throw new ApiError("서버 응답이 비어 있습니다.", res.status);
+  const res = await request(path, post(body)).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 0)
+      throw new DisconnectedError(e.message, 0);
+    throw e;
+  });
   let trip: Trip | undefined;
   let failure: string | undefined;
+  let broken = false;
   try {
-    await readNdjson(res.body, (raw) => {
-      const event = raw as StreamEvent;
-      if (event.type === "log") onLog(event.log);
-      else if (event.type === "result") trip = event.trip;
-      else if (event.type === "error") failure = event.error;
-    });
+    if (res.body)
+      await readNdjson(res.body, (raw) => {
+        const event = raw as StreamEvent;
+        if (event.type === "log") onLog(event.log);
+        else if (event.type === "result") trip = event.trip;
+        else if (event.type === "error") failure = event.error;
+      });
   } catch {
-    failure ??= "실시간 연결이 끊겨 결과를 받지 못했습니다. 다시 시도하세요.";
+    broken = true;
   }
   if (trip) return trip;
-  throw new ApiError(
-    failure ?? "결과를 받기 전에 연결이 끝났습니다. 다시 시도하세요.",
+  if (failure) throw new ApiError(failure, res.status);
+  throw new DisconnectedError(
+    broken
+      ? "실시간 연결이 끊겨 결과를 받지 못했습니다."
+      : "결과를 받기 전에 연결이 끝났습니다.",
     res.status,
   );
 }
