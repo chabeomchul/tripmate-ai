@@ -79,7 +79,7 @@ NDJSON은 한 줄에 JSON 하나입니다.
 ## 테스트
 
 ```powershell
-pnpm.cmd test        # engine · 계약 · Mock 통합
+pnpm.cmd test        # engine · 계약 · RAG · Graph · Mock 통합
 pnpm.cmd typecheck
 pnpm.cmd lint
 ```
@@ -87,7 +87,8 @@ pnpm.cmd lint
 선택 실행:
 
 ```powershell
-# E2E: Mock 서버를 먼저 띄운 뒤, 최초 1회 브라우저 설치
+# 화면 E2E(데스크톱 1440x900, 모바일 390x844). 최초 1회 브라우저 설치
+# Mock 서버를 3100 포트에 빌드·실행하고 끝나면 내립니다(Frontend 병합 후 실행).
 pnpm.cmd exec playwright install chromium
 pnpm.cmd exec playwright test -c tests/e2e
 
