@@ -40,8 +40,9 @@ LLM과 검색 임베딩은 따로 고릅니다. LLM은 `LLM_PROVIDER`로 정하�
 
 ```mermaid
 flowchart TD
-  S([시작]) --> P[parseRequest]
-  P --> RT[retrievePlaces]
+  S([시작]) --> P{parseRequest}
+  P -->|계획 가능| RT[retrievePlaces]
+  P -->|최소 비용이 예산 초과| U[requestUserAdjustment]
   RT --> RK[rankPlaces]
   RK --> GI[generateItinerary]
   GI --> BS[buildSchedule]
@@ -50,16 +51,18 @@ flowchart TD
   V -->|통과| F[finalizeItinerary]
   V -->|실패, 재시도 한도 미만| RV[reviseItinerary]
   RV --> RT
-  V -->|실패, 한도 도달| U[requestUserAdjustment]
+  V -->|실패, 한도 도달| U
   F --> X([끝])
   U --> X
 ```
+
+`parseRequest`는 교통비, 가장 저렴한 숙소, 기타 비용만 더한 최소 비용을 계산합니다. 이 값이 예산을 넘으면 재조정으로 해결할 수 없으므로 검색과 일정 생성 없이 `requestUserAdjustment`로 보냅니다. 가능한 예산을 막지 않도록 식사비는 넣지 않고, 이동 횟수로 요금을 매기는 수단은 하루 한 곳만 방문한다고 봅니다.
 
 재시도 한도는 `MAX_RETRY_COUNT`(기본 2)입니다. 실제 모드에서 LLM을 부르는 노드는 네 곳입니다.
 
 | 노드 | 역할별 모델 | 최대 호출 |
 | --- | --- | --- |
-| `parseRequest` | `PARSE`(생성), `CHAT`(변경) | 1회. 조건 없는 버튼 동작은 0회 |
+| `parseRequest` | `PARSE`(생성), `CHAT`(변경) | 1회. 조건 없는 버튼 동작과, 메모 없이 최소 비용이 예산을 넘는 생성은 0회 |
 | `retrievePlaces` | `PLANNER` | 시도마다 3회(검색 도구) |
 | `generateItinerary` | `PLANNER` | 시도마다 4회(계산 도구 3회 + 최종 답) |
 | `reviseItinerary` | `REVISION` | 재조정마다 1회 |

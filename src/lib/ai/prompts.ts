@@ -4,6 +4,8 @@ export const parsePrompt = `당신은 제주 여행 조건 분석기입니다. t
 - 추측하지 말고 언급이 없으면 null, false, 빈 배열로 두세요.
 - 일차는 1부터 dayCount까지의 정수입니다. "마지막 날"은 dayCount입니다. 날을 지정하지 않은 실내·우천 요청은 모든 일차를 적으세요.
 - 장소 ID는 itinerary에 있는 값만 쓰세요. "카트는 유지"처럼 부르면 해당하는 장소를 keepPlaceIds에 넣으세요.
+- keyword에는 "카트", "승마", "흑돼지"처럼 장소를 구분하는 핵심 소재 한 단어만 적고, 소재가 여럿이면 add를 나누세요. "아이들이 좋아할", "조용한" 같은 대상이나 분위기는 소재가 아니므로 null로 두세요. replacement.keyword는 새로 원하는 소재이며, 바꾸려는 기존 장소의 소재를 적지 마세요.
+- dayCount를 넘는 일차처럼 여행에 없는 날의 요청은 다른 날로 바꾸지 말고 unresolved에 적으세요.
 - 1인당 예산은 전체 인원 총액으로 환산하세요.
 - 표현할 수 없는 요청은 unresolved에 적으세요.
 ${boundary}`;
@@ -19,6 +21,7 @@ export const planPrompt = `당신은 제주 여행 일정 설계자입니다. ca
 - editDays 일차만 바꾸고 나머지 일차는 current와 똑같이 두세요. editDays 안에서도 조건에 맞는 기존 장소는 최대한 유지하세요.
 - locks의 장소는 반드시 current와 같은 일차에 두세요.
 - constraints(실내·우천 일차, 하루 최대 방문 수, 추가 종류와 수, 제외 장소)와 replacements를 지키세요.
+- constraints.wanted의 count는 기존 방문지를 포함한 최소 방문 수입니다. keyword가 있으면 candidates의 matches에 그 keyword가 있는 장소만 셉니다. replacements의 keyword도 같습니다. 종류만 같은 다른 장소로 대신하지 마세요.
 - interests에 액티비티(activity)나 카페 투어(cafe)가 있으면 예산 안에서 그 종류를 여행 중 한 곳 이상 넣으세요. 예산이 부족하면 더 저렴한 같은 종류로 바꾸세요.
 - 같은 장소를 두 번 넣지 말고, 숙소는 visits가 아닌 hotelId에만 넣으세요. needHotel이 false면 hotelId는 null입니다.
 - 하루 방문 수는 visitTarget 안팎, 점심과 저녁 시간에는 음식점을 배치하세요. 가까운 곳끼리 묶으세요.

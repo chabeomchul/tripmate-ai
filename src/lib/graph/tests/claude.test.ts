@@ -367,6 +367,83 @@ test("채팅 변경은 요청하지 않은 날을 보존한다", async () => {
   assert.equal(b.itinerary[1].visits.length, a.itinerary[1].visits.length + 1);
 });
 
+test("요청한 소재가 아닌 장소를 고르면 성공으로 확정하지 않는다", async () => {
+  respond();
+  const a = trip((await run("claude-keyword")).result);
+  const kart = (pick: string) => {
+    respond(
+      { add: [{ category: "activity", day: 2, count: 1, keyword: "카트" }] },
+      (b) => {
+        if (!isPlan(b)) return null;
+        const { current } = payload(b);
+        current[1].visits = [
+          ...a.itinerary[1].visits.map((v) => ({
+            placeId: v.place.id,
+            reason: "유지",
+          })),
+          { placeId: pick, reason: "체험" },
+        ];
+        return { json: { hotelId: null, days: current } };
+      },
+    );
+    return run("claude-keyword", {
+      threadId,
+      action: "chat",
+      message: "둘째 날 카트 체험 추가해줘",
+    });
+  };
+  // 마을 올레 걷기 체험은 종류만 같고 카트가 아니다.
+  const wrong = trip((await kart("act-015")).result);
+  assert.equal(wrong.isValid, false);
+  assert.equal(wrong.restored, true);
+  assert.match(wrong.validationErrors.join(), /2일차 요청 장소 부족 .*카트/);
+  assert.doesNotMatch(wrong.finalResponse, /요청을 반영해/);
+  assert.deepEqual(wrong.itinerary, a.itinerary);
+
+  const right = trip((await kart("act-014")).result);
+  assert.ok(right.isValid, right.finalResponse);
+  const planned = requests.filter(isPlan).at(-1)!;
+  const marked = (
+    payload(planned).candidates as { id: string; matches?: string[] }[]
+  )
+    .filter((c) => c.matches?.includes("카트"))
+    .map((c) => c.id);
+  assert.deepEqual(marked.sort(), ["act-001", "act-002", "act-014"]);
+});
+
+test("없는 소재와 불가능한 예산에는 일정 모델을 부르지 않는다", async () => {
+  respond();
+  const a = trip((await run("claude-gate")).result);
+  const chat = { threadId, action: "chat" as const, message: "요청" };
+  for (const patch of [
+    {
+      add: [
+        { category: "activity", day: 2, count: 1, keyword: "스카이다이빙" },
+      ],
+    },
+    { indoorDays: [5], maxVisitsPerDay: 0, keepPlaceIds: ["없는-ID"] },
+    { budget: 10000 },
+  ] as Partial<RequestPatch>[]) {
+    respond(patch);
+    requests = [];
+    const b = trip((await run("claude-gate", chat)).result);
+    assert.equal(requests.length, 1, "요청 해석 1회만");
+    assert.deepEqual(b.itinerary, a.itinerary);
+    assert.doesNotMatch(b.finalResponse, /요청을 반영해/);
+  }
+  // 메모가 없으면 예산을 바꿀 말도 없으므로 해석조차 하지 않는다.
+  requests = [];
+  const first = trip(
+    (
+      await run("claude-gate-new", {
+        preferences: { ...preferences, budget: 10000 },
+      })
+    ).result,
+  );
+  assert.equal(first.isValid, false);
+  assert.equal(requests.length, 0);
+});
+
 for (const [name, answer, message] of [
   ["401", { status: 401 }, /인증/],
   ["429", { status: 429 }, /한도/],

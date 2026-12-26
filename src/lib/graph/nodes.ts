@@ -6,7 +6,7 @@ import {
   type SearchResult,
 } from "@/types";
 import { config } from "@/lib/config";
-import { schedule, validate } from "@/lib/engine";
+import { budget, schedule, validate } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import {
   prompt,
@@ -32,7 +32,13 @@ import { interpretLocally } from "./interpret";
 import type { NodeResult } from "./logging";
 import { planInput, planLocally, styleTargets } from "./planner";
 import { applyPatch, categoriesNeeded } from "./request";
-import { daysOfError, missingInterests, validateConstraints } from "./rules";
+import {
+  daysOfError,
+  matchesWanted,
+  minimumBudget,
+  missingInterests,
+  validateConstraints,
+} from "./rules";
 import {
   dayNumbers,
   emptySearch,
@@ -83,7 +89,9 @@ export async function parseRequest(
         .find((place) => place.id === input.placeId);
   const action = generating ? "generate" : input.action;
   const needsLanguage =
-    action === "generate" ||
+    // 메모가 없으면 조건이 달라질 수 없으므로 불가능한 예산은 해석 없이 바로 알린다.
+    (action === "generate" &&
+      (!!text.trim() || minimumBudget(start).remaining >= 0)) ||
     action === "chat" ||
     (action === "replace" && !!text.trim());
 
@@ -126,7 +134,10 @@ export async function parseRequest(
   }
   const applied = applyPatch(base, start, patch);
   if (action === "unlock")
-    applied.locks = applied.locks!.filter((id) => id !== target?.id);
+    Object.assign(applied, {
+      locks: applied.locks!.filter((id) => id !== target?.id),
+      applied: !!target,
+    });
   const labels = {
     lock: "고정",
     unlock: "고정 해제",
@@ -155,6 +166,27 @@ export async function parseRequest(
     strategy: null,
     finalResponse: "",
   };
+  const minimum = minimumBudget(applied.preferences!);
+  const impossible = minimum.remaining < 0;
+  if (impossible) {
+    // 여기서 끝나는 실행도 화면에 보여 줄 값이 필요하다. 있던 방문지는 새 조건으로 다시 계산한다.
+    const itinerary = applied.draft?.length
+      ? schedule(
+          applied.preferences!,
+          applied.draft,
+          update.context!,
+          applied.hotel ?? undefined,
+          places,
+        ).itinerary
+      : [];
+    update.itinerary = itinerary;
+    update.budget = itinerary.length
+      ? budget(applied.preferences!, itinerary, applied.hotel ?? undefined)
+      : minimum;
+    update.validationErrors = [
+      `예산 초과 ${-minimum.remaining}원 (교통비, 가장 저렴한 숙소, 기타 비용만 더한 최소 비용 기준)`,
+    ];
+  }
   return {
     update,
     output: {
@@ -162,13 +194,16 @@ export async function parseRequest(
       constraints: applied.constraints,
       editDays: applied.editDays,
       notices: applied.notices,
+      minimumCost: minimum.total,
     },
-    warning: !!applied.notices?.length,
-    message: needsLanguage
-      ? config().mock
-        ? "Mock 규칙으로 요청 조건을 해석했습니다."
-        : "AI가 요청 조건을 구조화했습니다."
-      : "버튼 요청을 조건 변경으로 옮겼습니다.",
+    warning: impossible || !!applied.notices?.length,
+    message: impossible
+      ? `최소 비용 ${won(minimum.total)}이 예산을 넘어 계획을 시작하지 않습니다.`
+      : needsLanguage
+        ? config().mock
+          ? "Mock 규칙으로 요청 조건을 해석했습니다."
+          : "AI가 요청 조건을 구조화했습니다."
+        : "버튼 요청을 조건 변경으로 옮겼습니다.",
   };
 }
 
@@ -176,6 +211,8 @@ type SearchCall = {
   name: "searchPlaces" | "searchRestaurants";
   category: Category;
   args: { query: string } & Record<string, unknown>;
+  /** 결과에 이 소재의 장소가 있어야 검색이 끝난 것으로 본다. */
+  keyword?: string | null;
 };
 /** 현재 조건과 재조정 전략에 필요한 검색 목록 */
 function searchCalls(state: State): SearchCall[] {
@@ -215,12 +252,15 @@ function searchCalls(state: State): SearchCall[] {
       ...flags,
     },
   });
-  const calls = categoriesNeeded(p, c).map((category) =>
-    call(
-      category,
-      c.wanted.find((w) => w.category === category)?.keyword ?? "",
-    ),
-  );
+  const calls = [
+    ...categoriesNeeded(p, c).map((category) => call(category)),
+    ...c.wanted
+      .filter((w) => w.keyword)
+      .map(({ category, keyword }) => ({
+        ...call(category, keyword!),
+        keyword,
+      })),
+  ];
   if (needsHotel(state) && (!state.hotel || strategy))
     calls.push(call("hotel"));
   if (c.indoorDays.length)
@@ -230,12 +270,13 @@ function searchCalls(state: State): SearchCall[] {
     for (const category of ["indoor", "restaurant", "attraction"] as const)
       calls.push(call(category, "우천", { rainOnly: true }));
   for (const r of replacements)
-    calls.push(
-      call(r.category, r.keyword ?? "", {
+    calls.push({
+      ...call(r.category, r.keyword ?? "", {
         ...(r.indoor ? { indoorOnly: true } : {}),
         ...(r.maxCost !== null ? { preferFree: true } : {}),
       }),
-    );
+      keyword: r.keyword,
+    });
   return [...new Map(calls.map((v) => [JSON.stringify(v), v])).values()];
 }
 function needsHotel({ preferences: p }: State) {
@@ -290,11 +331,11 @@ export async function retrievePlaces(
       { rounds: 3, requireFirst: true },
     );
   const flags = ["indoorOnly", "rainOnly"] as const;
-  function covered({ category, args }: SearchCall) {
+  function covered({ category, args, keyword = null }: SearchCall) {
     return env.results.some((r) =>
       r.hits.some(
         ({ place }) =>
-          place.category === category &&
+          matchesWanted(place, { category, keyword }) &&
           (!args[flags[0]] || place.indoor) &&
           (!args[flags[1]] || place.rainAvailable),
       ),
@@ -322,7 +363,9 @@ export async function retrievePlaces(
   const search = mergeSearch(
     state.retryCount ? [state.search, ...env.results] : env.results,
   );
-  const empty = unique(calls.filter((c) => !covered(c)).map((c) => c.category));
+  const empty = unique(
+    calls.filter((c) => !covered(c)).map((c) => c.keyword ?? c.category),
+  );
   return {
     update: { search },
     output: { hits: search.hits, queries: search.queries, empty },
@@ -331,6 +374,10 @@ export async function retrievePlaces(
   };
 }
 
+/** 사용자가 콕 집어 말한 소재. 후보에서 밀려나지 않게 하고 모델에도 표시해 준다. */
+function requestedThemes({ constraints, replacements }: State) {
+  return [...constraints.wanted, ...replacements].filter((w) => w.keyword);
+}
 /** 3. 검색 점수로 종류별 후보를 추려 계획에 쓸 문맥을 만든다. */
 export async function rankPlaces(state: State): Promise<NodeResult> {
   if (!state.needsPlanning)
@@ -348,6 +395,7 @@ export async function rankPlaces(state: State): Promise<NodeResult> {
     ...(state.hotel ? [state.hotel.id] : []),
   ]);
   const used = state.context.filter((place) => usedIds.has(place.id));
+  const themes = requestedThemes(state);
   const perCategory = new Map<string, number>();
   const ranked = state.search.hits
     .map((h) => h.place)
@@ -357,7 +405,7 @@ export async function rankPlaces(state: State): Promise<NodeResult> {
       const key = place.category + place.indoor;
       const n = perCategory.get(key) ?? 0;
       perCategory.set(key, n + 1);
-      return n < 12;
+      return n < 12 || themes.some((w) => matchesWanted(place, w));
     });
   const context = [
     ...new Map([...ranked, ...used].map((place) => [place.id, place])).values(),
@@ -389,6 +437,7 @@ export async function generateItinerary(
     };
   }
   const { preferences: p, constraints, context, strategy } = state;
+  const themes = requestedThemes(state);
   const tools = createTools(toolEnv(state)).filter(
     (t) => !t.name.startsWith("search"),
   );
@@ -410,7 +459,12 @@ export async function generateItinerary(
       currentHotelId: state.hotel?.id ?? null,
       strategy,
       previousErrors: state.validationErrors,
-      candidates: context.map((place) => describe(place, p)),
+      candidates: context.map((place) => {
+        const matches = unique(
+          themes.filter((w) => matchesWanted(place, w)).map((w) => w.keyword),
+        );
+        return { ...describe(place, p), ...(matches.length && { matches }) };
+      }),
     }),
     tools,
     recorder,
@@ -696,11 +750,14 @@ export async function finalizeItinerary(state: State): Promise<NodeResult> {
   const { preferences: p, committed: before, budget } = state;
   const last = state.itinerary.at(-1)!;
   const notices = [...state.notices, ...missingInterests(state)];
+  const revised = before?.itinerary.some((d) => d.visits.length);
   const finalResponse = [
-    before
-      ? "요청을 반영해 일정을 확인했습니다."
+    revised
+      ? state.applied
+        ? "요청을 반영해 일정을 확인했습니다."
+        : "요청에서 반영할 수 있는 조건을 찾지 못했습니다."
       : `${days(p) - 1}박 ${days(p)}일 제주 일정을 만들었습니다.`,
-    ...(before ? changes(before, state) : []),
+    ...(revised ? changes(before!, state) : []),
     `예상 비용 ${won(budget!.total)}, 남는 예산 ${won(budget!.remaining)}.`,
     `마지막 날 ${last.endArrival}에 ${p.endLocation} 도착 (${p.departure} 출발 기준, 여유 ${p.buffer}분).`,
     ...notices,
@@ -715,22 +772,30 @@ export async function finalizeItinerary(state: State): Promise<NodeResult> {
 export async function requestUserAdjustment(state: State): Promise<NodeResult> {
   const { committed: before, validationErrors: errors, budget } = state;
   const restored = !!before?.isValid;
-  const advice = [
-    budget!.remaining < 0
-      ? `지금까지 찾은 구성의 비용은 ${won(budget!.total)}입니다. 예산을 올리거나 인원·기간·이동 수단을 조정해 주세요.`
-      : "",
-    errors.some((e) => /시간/.test(e))
-      ? "하루 종료 시각이나 출발 시각을 늦추거나 방문 수를 줄여 주세요."
-      : "",
-    errors.some((e) => /^고정/.test(e)) || state.locks.length
-      ? "고정한 장소를 해제하면 선택지가 늘어납니다."
-      : "",
-    errors.some((e) => /부족|조건\(|숙소|방문지 없음/.test(e))
-      ? "실내·종류·추가 조건을 완화해 주세요."
-      : "",
-  ].filter(Boolean);
+  const minimum = minimumBudget(state.preferences);
+  const impossible = minimum.remaining < 0;
+  const advice = impossible
+    ? [
+        `식사와 입장료를 빼고도 최소 ${won(minimum.total)}이 필요합니다. 예산을 그보다 넉넉히 올리거나 인원·기간·이동 수단을 조정해 주세요.`,
+      ]
+    : [
+        budget!.remaining < 0
+          ? `지금까지 찾은 구성의 비용은 ${won(budget!.total)}입니다. 예산을 올리거나 인원·기간·이동 수단을 조정해 주세요.`
+          : "",
+        errors.some((e) => /시간/.test(e))
+          ? "하루 종료 시각이나 출발 시각을 늦추거나 방문 수를 줄여 주세요."
+          : "",
+        errors.some((e) => /^고정/.test(e)) || state.locks.length
+          ? "고정한 장소를 해제하면 선택지가 늘어납니다."
+          : "",
+        errors.some((e) => /부족|조건\(|숙소|방문지 없음/.test(e))
+          ? "실내·종류·추가 조건을 완화해 주세요."
+          : "",
+      ].filter(Boolean);
   const finalResponse = [
-    `${state.retryCount}회 재조정했지만 조건을 모두 만족하지 못했습니다.`,
+    impossible
+      ? "고정 비용만으로 예산을 넘어 일정을 계획하지 않았습니다."
+      : `${state.retryCount}회 재조정했지만 조건을 모두 만족하지 못했습니다.`,
     ...errors.map((e) => "- " + e),
     ...advice,
     restored ? "이번 변경은 적용하지 않고 이전 일정을 유지했습니다." : "",

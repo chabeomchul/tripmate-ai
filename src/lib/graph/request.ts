@@ -8,7 +8,13 @@ import { price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import type { RequestPatch } from "@/lib/ai/schemas";
 import { fitsDay, styleTargets } from "./planner";
-import { allowedOn, interestCategories } from "./rules";
+import {
+  allowedOn,
+  interestCategories,
+  keywordParts,
+  matchesReplacement,
+  matchesWanted,
+} from "./rules";
 import {
   dayNumbers,
   noConstraints,
@@ -24,68 +30,159 @@ import {
 const isTime = (v: string | null): v is string =>
   !!v && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
+const rejected = (text: string) => "반영하지 못한 요청: " + text;
+const on = (day: number | null) => (day === null ? "" : `${day}일차 `);
+
 function mergePreferences(
   base: Preferences,
   patch: RequestPatch,
   notices: string[],
 ) {
-  const next: Preferences = { ...base };
-  if (patch.budget !== null) next.budget = patch.budget;
-  if (patch.adults !== null) next.adults = patch.adults;
-  if (patch.children !== null) next.children = patch.children;
-  if (patch.transportation) next.transportation = patch.transportation;
-  if (patch.travelStyle) next.travelStyle = patch.travelStyle;
+  const changes: Partial<Preferences> = {};
+  if (patch.budget !== null) changes.budget = patch.budget;
+  if (patch.adults !== null) changes.adults = patch.adults;
+  if (patch.children !== null) changes.children = patch.children;
+  if (patch.transportation) changes.transportation = patch.transportation;
+  if (patch.travelStyle) changes.travelStyle = patch.travelStyle;
   for (const key of ["arrival", "departure", "dayStart", "dayEnd"] as const) {
     const value = patch[key];
-    if (isTime(value)) next[key] = value;
+    if (isTime(value)) changes[key] = value;
     else if (value)
       notices.push("시각을 해석하지 못해 반영하지 않음: " + value);
   }
-  next.interests = unique([...base.interests, ...patch.interestsAdd]);
-  const checked = preferencesSchema.safeParse(next);
-  if (checked.success) return checked.data;
-  notices.push("허용 범위를 벗어난 조건이라 기본 정보 변경을 반영하지 않음");
-  return base;
-}
-function mergeWanted(
-  current: Wanted[],
-  added: RequestPatch["add"],
-  itinerary: Day[],
-) {
-  const wanted = [...current];
-  for (const { category, day, count, keyword } of added) {
-    const existing = itinerary
-      .filter((d) => day === null || d.day === day)
-      .flatMap((d) => d.visits)
-      .filter((v) => v.place.category === category).length;
-    const same = wanted.findIndex(
-      (w) => w.category === category && w.day === day,
-    );
-    const entry = {
-      category,
-      day,
-      keyword,
-      count: existing + Math.max(1, count),
+  if (patch.interestsAdd.length)
+    changes.interests = unique([...base.interests, ...patch.interestsAdd]);
+  const checked = preferencesSchema.safeParse({ ...base, ...changes });
+  if (checked.success)
+    return {
+      preferences: checked.data,
+      changed: Object.keys(changes).length > 0,
     };
-    if (same < 0) wanted.push(entry);
-    else wanted[same] = entry;
-  }
-  return wanted;
+  notices.push("허용 범위를 벗어난 조건이라 기본 정보 변경을 반영하지 않음");
+  return { preferences: base, changed: false };
 }
-/** 삭제한 장소 때문에 이전 "추가" 요청이 되살아나지 않도록 필요한 수를 줄인다. */
-function releaseWanted(wanted: Wanted[], itinerary: Day[], removed: string[]) {
+
+type Placed = { day: number; visit: Day["visits"][number] };
+type Scope = {
+  tripDays: number[];
+  constraints: Constraints;
+  locks: string[];
+  /** 이번 요청으로 삭제·교체되지 않고 남는 방문지 */
+  staying: Placed[];
+};
+/** 이 소재로 채울 수 있는 장소 수. 이미 다른 날에 있는 장소는 다시 쓸 수 없다. */
+function supply(w: Wanted, { tripDays, constraints, locks, staying }: Scope) {
+  const scope = w.day === null ? tripDays : [w.day];
+  // 새로 추가를 요청한 종류는 이전의 "제외" 조건보다 우선한다.
+  const c = { ...constraints, avoidCategories: [] };
+  return places.filter((place) => {
+    if (!matchesWanted(place, w)) return false;
+    const placed = staying.find((v) => v.visit.place.id === place.id);
+    if (placed && !scope.includes(placed.day)) return false;
+    return (
+      (placed && locks.includes(place.id)) ||
+      scope.some((day) => allowedOn(place, day, c))
+    );
+  }).length;
+}
+/** 이전 요청을 새 조건에 맞게 줄인다. 사용자가 직접 뺀 장소를 되살리지 않는다. */
+function releaseWanted(
+  wanted: Wanted[],
+  visits: Placed[],
+  scope: Scope,
+  refilled: (visit: Placed, w: Wanted) => boolean,
+  notices: string[],
+) {
   return wanted
     .map((w) => {
-      const left = itinerary
-        .filter((d) => w.day === null || d.day === w.day)
-        .flatMap((d) => d.visits)
-        .filter(
-          (v) =>
-            v.place.category === w.category && !removed.includes(v.place.id),
-        ).length;
-      return { ...w, count: Math.min(w.count, left) };
+      const now = visits.filter(
+        (v) =>
+          (w.day === null || v.day === w.day) &&
+          matchesWanted(v.visit.place, w),
+      );
+      const left = now.filter(
+        (v) => scope.staying.includes(v) || refilled(v, w),
+      );
+      const count =
+        left.length < now.length ? Math.min(w.count, left.length) : w.count;
+      if (!w.keyword) return { ...w, count };
+      const possible = Math.min(count, supply(w, scope));
+      // 최신 요청이 우선이므로 전에 요청한 소재 때문에 새 조건을 거절하지 않는다.
+      if (possible < count)
+        notices.push(
+          `전에 요청한 ${on(w.day)}"${w.keyword}"은(는) 새 조건에 맞는 장소가 부족해 더 이상 요구하지 않습니다.`,
+        );
+      return { ...w, count: possible };
     })
     .filter((w) => w.count > 0);
+}
+/**
+ * 추가 요청을 필요한 방문 수로 바꾼다. 소재가 있으면 소재별 수와 종류 전체 수를 함께 늘려
+ * 기존 장소를 소재가 맞는 곳으로 바꾸기만 하고 끝내지 않게 한다.
+ */
+function addWanted(
+  current: Wanted[],
+  requests: RequestPatch["add"],
+  visits: Placed[],
+  scope: Scope,
+  refilled: (visit: Placed, w: Wanted) => boolean,
+  notices: string[],
+) {
+  const wanted = [...current];
+  const raised = new Set<Wanted>();
+  const accepted: RequestPatch["add"] = [];
+  const find = (w: Omit<Wanted, "count">) =>
+    wanted.findIndex(
+      (o) =>
+        o.category === w.category && o.day === w.day && o.keyword === w.keyword,
+    );
+  function start(w: Wanted) {
+    const same = wanted[find(w)];
+    if (same && raised.has(same)) return same.count;
+    return visits.filter(
+      (v) =>
+        (w.day === null || v.day === w.day) &&
+        matchesWanted(v.visit.place, w) &&
+        (scope.staying.includes(v) || refilled(v, w)),
+    ).length;
+  }
+  function raise(w: Wanted, count: number) {
+    const entry = { ...w, count: start(w) + count };
+    const index = find(w);
+    if (index < 0) wanted.push(entry);
+    else wanted[index] = entry;
+    raised.add(entry);
+  }
+  for (const request of requests) {
+    const { category, day } = request;
+    const keyword = keywordParts(request.keyword).length
+      ? request.keyword!.trim()
+      : null;
+    let count = request.count;
+    if (count < 1) {
+      notices.push(
+        rejected(`추가할 곳 수 ${count}곳은 쓸 수 없어 1곳으로 처리했습니다.`),
+      );
+      count = 1;
+    }
+    const total = { category, day, keyword: null, count: 0 };
+    if (keyword) {
+      const entry = { ...total, keyword };
+      const room = supply(entry, scope) - start(entry);
+      if (room < count)
+        notices.push(
+          rejected(
+            `${on(day)}"${keyword}" 추가. 이미 넣었거나 제외한 곳을 빼면 조건에 맞는 장소가 ${room > 0 ? `부족해 ${count}곳 중 ${room}곳만 반영합니다.` : "없습니다."}`,
+          ),
+        );
+      if (room <= 0) continue;
+      count = Math.min(count, room);
+      raise(entry, count);
+    }
+    raise(total, count);
+    accepted.push(request);
+  }
+  return { wanted, accepted };
 }
 /** 추가 장소를 넣을 날: 허용된 방문 수 안에서 종료까지 여유가 가장 많은 날 */
 function roomiestDay(p: Preferences, itinerary: Day[]) {
@@ -132,83 +229,172 @@ export function applyPatch(
   start: Preferences,
   patch: RequestPatch,
 ): Update {
-  const notices = patch.unresolved.map((v) => "반영하지 못한 요청: " + v);
-  const preferences = mergePreferences(start, patch, notices);
+  const notices = patch.unresolved.map(rejected);
+  const { preferences, changed } = mergePreferences(start, patch, notices);
   const all = dayNumbers(preferences);
-  const inTrip = (d: number) => all.includes(d);
   const itinerary = base?.itinerary ?? [];
   const old = base?.constraints ?? noConstraints;
   const visits = itinerary.flatMap((d) =>
     d.visits.map((visit, index) => ({ day: d.day, index, visit })),
   );
-  // 모델이 준 ID라도 현재 일정에 실제로 있는 것만 받아들인다.
-  const present = (ids: string[]) =>
-    unique(ids).filter((id) => visits.some((v) => v.visit.place.id === id));
+  // 해석 결과에서 쓸 수 없는 값은 버리되, 버릴 때마다 사용자에게 알린다.
+  function inTrip(day: number) {
+    if (all.includes(day)) return true;
+    notices.push(
+      rejected(`${day}일차는 여행 기간(1~${all.length}일차)에 없습니다.`),
+    );
+    return false;
+  }
+  function present(ids: string[]) {
+    const known = unique(ids).filter((id) =>
+      visits.some((v) => v.visit.place.id === id),
+    );
+    if (known.length < unique(ids).length)
+      notices.push(
+        rejected("현재 일정에 없는 장소는 유지·삭제·교체할 수 없습니다."),
+      );
+    return known;
+  }
   const kept = present(patch.keepPlaceIds);
   const removed = present(patch.removePlaceIds).filter(
     (v) => !kept.includes(v),
   );
-  const replaced = present(patch.replacePlaceIds).filter(
+  const indoorDays = patch.indoorDays.filter(inTrip);
+  const rainDays = patch.rainDays.filter(inTrip);
+  const weather = {
+    indoorDays: unique([
+      ...(patch.clearWeather ? [] : old.indoorDays),
+      ...indoorDays,
+    ]).sort(),
+    rainDays: unique([
+      ...(patch.clearWeather ? [] : old.rainDays),
+      ...rainDays,
+    ]).sort(),
+  };
+
+  const asked = present(patch.replacePlaceIds).filter(
     (v) => !kept.includes(v) && !removed.includes(v),
   );
-  const gone = [...removed, ...replaced];
+  const replacements: Replacement[] = [];
+  for (const { day, index, visit } of visits) {
+    if (!asked.includes(visit.place.id)) continue;
+    const wish = patch.replacement;
+    const keyword = keywordParts(wish?.keyword ?? null).length
+      ? wish!.keyword!.trim()
+      : null;
+    const replacement: Replacement = {
+      placeId: visit.place.id,
+      day,
+      index,
+      category: wish?.category ?? visit.place.category,
+      indoor: wish?.indoor ?? false,
+      maxCost: wish?.cheaper
+        ? Math.max(0, price(visit.place, preferences) - 1)
+        : null,
+      keyword,
+    };
+    if (replacement.category === "hotel") {
+      notices.push(rejected("방문지를 숙소로 교체할 수 없습니다."));
+      continue;
+    }
+    const options = places.filter(
+      (place) =>
+        !visits.some((v) => v.visit.place.id === place.id) &&
+        matchesReplacement(place, price(place, preferences), replacement) &&
+        allowedOn(place, day, { ...old, ...weather, avoidCategories: [] }),
+    );
+    // 없는 소재로는 아무리 다시 계획해도 바꿀 수 없으므로 원래 장소를 지킨다.
+    if (
+      keyword &&
+      options.length <=
+        replacements.filter((r) => r.category === replacement.category).length
+    ) {
+      notices.push(
+        rejected(
+          `"${visit.place.name}"을(를) "${keyword}" 장소로 교체. 조건에 맞는 장소가 없어 그대로 두었습니다.`,
+        ),
+      );
+      continue;
+    }
+    replacements.push(replacement);
+  }
+  const gone = [...removed, ...replacements.map((r) => r.placeId)];
   // 사용자가 직접 지목해 삭제·교체한 장소는 고정도 함께 해제한다.
   const released = (base?.locks ?? []).filter((id) => gone.includes(id));
   if (released.length) notices.push("삭제·교체한 장소의 고정을 해제함");
   const locks = unique([...(base?.locks ?? []), ...kept]).filter(
     (id) => !gone.includes(id),
   );
-  const replacements: Replacement[] = visits
-    .filter((v) => replaced.includes(v.visit.place.id))
-    .map(({ day, index, visit }) => ({
-      placeId: visit.place.id,
-      day,
-      index,
-      category: patch.replacement?.category ?? visit.place.category,
-      indoor: patch.replacement?.indoor ?? false,
-      maxCost: patch.replacement?.cheaper
-        ? Math.max(0, price(visit.place, preferences) - 1)
-        : null,
-      keyword: patch.replacement?.keyword ?? null,
-    }));
-  const add = patch.add
-    .filter((a) => a.category !== "hotel")
-    .map((a) => ({
-      ...a,
-      day: a.day !== null && inTrip(a.day) ? a.day : null,
-    }));
-  const limit = patch.maxVisitsPerDay;
-  const constraints: Constraints = {
-    indoorDays: unique([
-      ...(patch.clearWeather ? [] : old.indoorDays),
-      ...patch.indoorDays.filter(inTrip),
-    ]).sort(),
-    rainDays: unique([
-      ...(patch.clearWeather ? [] : old.rainDays),
-      ...patch.rainDays.filter(inTrip),
-    ]).sort(),
-    lowCost: old.lowCost || patch.lowCost,
-    maxVisitsPerDay: limit !== null && limit >= 1 ? limit : old.maxVisitsPerDay,
-    excluded: unique([...old.excluded, ...gone]),
-    avoidCategories: unique([
-      ...old.avoidCategories,
-      ...patch.avoidCategories,
-    ]).filter((c) => !add.some((a) => a.category === c)),
-    wanted: mergeWanted(
-      releaseWanted(old.wanted, itinerary, removed).filter(
-        (w) => !patch.avoidCategories.includes(w.category),
-      ),
-      add,
-      itinerary,
-    ),
+
+  const visitable = (category: Category) => {
+    if (category !== "hotel") return true;
+    notices.push(rejected("숙소는 방문지로 추가하거나 제외할 수 없습니다."));
+    return false;
   };
+  const requests = patch.add.filter(
+    (a) => visitable(a.category) && (a.day === null || inTrip(a.day)),
+  );
+  const avoid = patch.avoidCategories.filter(visitable);
+  const limit = patch.maxVisitsPerDay;
+  const limited = limit !== null && limit >= 1;
+  if (limit !== null && !limited)
+    notices.push(rejected(`하루 방문 수 ${limit}곳은 적용할 수 없습니다.`));
+
+  const conditions: Constraints = {
+    ...weather,
+    lowCost: old.lowCost || patch.lowCost,
+    maxVisitsPerDay: limited ? limit : old.maxVisitsPerDay,
+    excluded: unique([...old.excluded, ...gone]),
+    avoidCategories: unique([...old.avoidCategories, ...avoid]),
+    wanted: [],
+  };
+  const scope: Scope = {
+    tripDays: all,
+    constraints: conditions,
+    locks,
+    staying: visits.filter((v) => !gone.includes(v.visit.place.id)),
+  };
+  // 같은 종류로 교체하는 자리는 다시 채워지므로 종류 전체 수에서는 빼지 않는다.
+  const refilled = ({ visit }: Placed, w: Wanted) =>
+    !w.keyword &&
+    replacements.some(
+      (r) => r.placeId === visit.place.id && r.category === w.category,
+    );
+  const { wanted, accepted } = addWanted(
+    releaseWanted(
+      old.wanted.filter((w) => !avoid.includes(w.category)),
+      visits,
+      scope,
+      refilled,
+      notices,
+    ),
+    requests,
+    visits,
+    scope,
+    refilled,
+    notices,
+  );
+  const constraints: Constraints = {
+    ...conditions,
+    avoidCategories: conditions.avoidCategories.filter(
+      (c) => !accepted.some((a) => a.category === c),
+    ),
+    wanted,
+  };
+  const applied =
+    changed ||
+    patch.clearWeather ||
+    patch.lowCost ||
+    limited ||
+    [indoorDays, rainDays, kept, gone, avoid, accepted].some((v) => v.length);
   notices.push(...lockedConflicts(visits, locks, patch, constraints));
   const common: Update = {
     preferences,
     constraints,
     locks,
     replacements,
-    notices,
+    notices: unique(notices),
+    applied,
   };
   const styled = Object.fromEntries(
     all.map((d) => [
@@ -219,7 +405,8 @@ export function applyPatch(
       ),
     ]),
   );
-  if (!base)
+  // 불가능한 예산으로 끝난 첫 요청은 일정이 비어 있으므로 처음부터 계획한다.
+  if (!base || !visits.length)
     return { ...common, editDays: all, needsPlanning: true, targets: styled };
 
   // 기존 일정에서 새 조건을 어기는 날만 골라 나머지 날의 타일을 보존한다.
@@ -247,7 +434,8 @@ export function applyPatch(
     // 이전 시도가 이미 실패한 일정이라면 시간 문제는 검증 단계의 재시도에 맡긴다.
     if (over || broken || !fitsDay(preferences, d)) edit.add(d.day);
   }
-  for (const a of add) edit.add(a.day ?? roomiestDay(preferences, rescheduled));
+  for (const a of accepted)
+    edit.add(a.day ?? roomiestDay(preferences, rescheduled));
   const wholeTrip =
     patch.lowCost || patch.travelStyle || patch.interestsAdd.length > 0;
   if (wholeTrip) all.forEach((d) => edit.add(d));
