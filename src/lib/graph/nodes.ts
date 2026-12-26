@@ -32,7 +32,7 @@ import { interpretLocally } from "./interpret";
 import type { NodeResult } from "./logging";
 import { planInput, planLocally, styleTargets } from "./planner";
 import { applyPatch, categoriesNeeded } from "./request";
-import { daysOfError, validateConstraints } from "./rules";
+import { daysOfError, missingInterests, validateConstraints } from "./rules";
 import {
   dayNumbers,
   emptySearch,
@@ -695,6 +695,7 @@ function commit(state: State): Committed {
 export async function finalizeItinerary(state: State): Promise<NodeResult> {
   const { preferences: p, committed: before, budget } = state;
   const last = state.itinerary.at(-1)!;
+  const notices = [...state.notices, ...missingInterests(state)];
   const finalResponse = [
     before
       ? "요청을 반영해 일정을 확인했습니다."
@@ -702,11 +703,11 @@ export async function finalizeItinerary(state: State): Promise<NodeResult> {
     ...(before ? changes(before, state) : []),
     `예상 비용 ${won(budget!.total)}, 남는 예산 ${won(budget!.remaining)}.`,
     `마지막 날 ${last.endArrival}에 ${p.endLocation} 도착 (${p.departure} 출발 기준, 여유 ${p.buffer}분).`,
-    ...state.notices,
+    ...notices,
   ].join("\n");
   return {
-    update: { finalResponse, committed: commit(state) },
-    output: { finalResponse },
+    update: { notices, finalResponse, committed: commit(state) },
+    output: { finalResponse, notices },
     message: "검증된 일정을 확정했습니다.",
   };
 }

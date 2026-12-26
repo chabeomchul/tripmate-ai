@@ -8,7 +8,7 @@ import { price, schedule } from "@/lib/engine";
 import { places } from "@/lib/rag";
 import type { RequestPatch } from "@/lib/ai/schemas";
 import { fitsDay, styleTargets } from "./planner";
-import { allowedOn } from "./rules";
+import { allowedOn, interestCategories } from "./rules";
 import {
   dayNumbers,
   noConstraints,
@@ -99,6 +99,33 @@ function roomiestDay(p: Preferences, itinerary: Day[]) {
   return [...itinerary].sort((a, b) => slack(b) - slack(a))[0].day;
 }
 
+/** 새 조건에 맞지 않지만 고정되어 바꾸지 않은 장소와 그 이유를 알린다. */
+function lockedConflicts(
+  visits: { day: number; visit: Day["visits"][number] }[],
+  locks: string[],
+  patch: RequestPatch,
+  constraints: Constraints,
+) {
+  return visits.flatMap(({ day, visit: { place } }) => {
+    if (!locks.includes(place.id)) return [];
+    // 이전 대화에서 이미 알린 충돌을 매번 반복하지 않도록 이번 요청의 조건만 본다.
+    const reason =
+      patch.indoorDays.includes(day) && !place.indoor
+        ? "야외 장소라 실내 조건에 맞지 않지만"
+        : patch.rainDays.includes(day) && !place.rainAvailable
+          ? "비 오는 날 이용하기 어렵지만"
+          : constraints.avoidCategories.includes(place.category) &&
+              patch.avoidCategories.includes(place.category)
+            ? "제외하려는 종류지만"
+            : null;
+    return reason
+      ? [
+          `${day}일차 "${place.name}": ${reason} 고정되어 있어 그대로 두었습니다. 고정을 해제하면 조건에 맞는 장소로 바꿉니다.`,
+        ]
+      : [];
+  });
+}
+
 /** 모델 또는 Mock 해석기가 만든 조건 변경을 검사해 그래프 상태로 바꾼다. */
 export function applyPatch(
   base: Committed | null,
@@ -175,6 +202,7 @@ export function applyPatch(
       itinerary,
     ),
   };
+  notices.push(...lockedConflicts(visits, locks, patch, constraints));
   const common: Update = {
     preferences,
     constraints,
@@ -233,17 +261,11 @@ export function applyPatch(
   };
 }
 export function categoriesNeeded(p: Preferences, c: Constraints): Category[] {
-  const byInterest: Category[] = [
-    ...(p.interests.includes("카페 투어") ? (["cafe"] as const) : []),
-    ...(p.interests.includes("액티비티") || p.interests.includes("가족여행")
-      ? (["activity"] as const)
-      : []),
-  ];
   return unique<Category>([
     "attraction",
     "indoor",
     "restaurant",
-    ...byInterest,
+    ...interestCategories(p),
     ...c.wanted.map((w) => w.category),
   ]).filter((v) => !c.avoidCategories.includes(v));
 }

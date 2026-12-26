@@ -1,4 +1,5 @@
-import type { Category, Day, Place } from "@/types";
+import type { Category, Day, Place, Preferences } from "@/types";
+import { price } from "@/lib/engine";
 import type { Constraints, Replacement, State } from "./state";
 
 /** 장소 한 곳이 해당 일차의 사용자 조건을 만족하는지 확인한다. */
@@ -10,6 +11,74 @@ export function allowedOn(place: Place, day: number, c: Constraints) {
     (!c.indoorDays.includes(day) || place.indoor) &&
     (!c.rainDays.includes(day) || place.rainAvailable)
   );
+}
+/** 관심사를 채우려면 여행 중 한 곳은 있어야 하는 종류 */
+export function interestCategories(p: Preferences): Category[] {
+  return [
+    ...(p.interests.includes("카페 투어") ? (["cafe"] as const) : []),
+    ...(p.interests.includes("액티비티") || p.interests.includes("가족여행")
+      ? (["activity"] as const)
+      : []),
+  ];
+}
+/** 직접 고른 관심사가 일정에 한 곳도 없으면 빠진 이유를 설명한다. */
+export function missingInterests(
+  state: Pick<
+    State,
+    | "preferences"
+    | "constraints"
+    | "itinerary"
+    | "context"
+    | "budget"
+    | "committed"
+  >,
+): string[] {
+  const {
+    preferences: p,
+    constraints: c,
+    itinerary,
+    context,
+    committed,
+  } = state;
+  const has = (days: Day[], category: Category) =>
+    days.flatMap((d) => d.visits).filter((v) => v.place.category === category);
+  const remaining = state.budget?.remaining ?? 0;
+  const won = (n: number) => n.toLocaleString("ko-KR") + "원";
+  return (
+    [
+      ["액티비티", "activity"],
+      ["카페 투어", "cafe"],
+    ] as const
+  ).flatMap(([interest, category]) => {
+    if (
+      !p.interests.includes(interest) ||
+      c.avoidCategories.includes(category) ||
+      has(itinerary, category).length
+    )
+      return [];
+    // 원래 없었거나 사용자가 직접 뺀 경우는 이미 아는 사실이므로 다시 알리지 않는다.
+    if (
+      committed &&
+      has(committed.itinerary, category).every((v) =>
+        c.excluded.includes(v.place.id),
+      )
+    )
+      return [];
+    const costs = context
+      .filter(
+        (place) =>
+          place.category === category &&
+          itinerary.some((d) => allowedOn(place, d.day, c)),
+      )
+      .map((place) => price(place, p));
+    const cheapest = Math.min(...costs);
+    const reason = !costs.length
+      ? "조건에 맞는 검색 결과가 없습니다."
+      : cheapest > remaining
+        ? `가장 저렴한 후보도 ${won(cheapest)}이라 남는 예산 ${won(remaining)}을 넘습니다.`
+        : "예산은 남지만 이동 시간이나 다른 조건에 맞춰 배치하지 못했습니다.";
+    return [`관심사 "${interest}" 장소를 넣지 못했습니다. ${reason}`];
+  });
 }
 export function matchesReplacement(place: Place, cost: number, r: Replacement) {
   return (
