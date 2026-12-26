@@ -30,11 +30,12 @@
 
 ## LLM과 임베딩
 
-- `config()`가 `LLM_PROVIDER`, `ENABLE_MOCK_MODE`, `ENABLE_MOCK_SEARCH`와 키 유무로 `provider`, `mock`, `mockSearch`, `configured`를 정합니다. `configured`가 거짓이면 API는 503을 돌려줍니다.
+- `config()`가 `LLM_PROVIDER`, `ENABLE_MOCK_MODE`, `ENABLE_MOCK_SEARCH`와 키 유무로 `provider`, `mock`, `mockSearch`, `configured`를 정합니다. 허용하지 않는 설정값이 있으면 `invalidSettings`에 변수 이름을 담고 `configured`를 거짓으로 둡니다. `configured`가 거짓이면 API는 503을 돌려줍니다.
 - 필요한 키: LLM은 고른 provider의 키, 실제 검색은 `OPENAI_API_KEY`(Anthropic은 임베딩 API 없음). 전체 Mock은 키가 필요 없습니다.
 - 모델: `ANTHROPIC_MODEL`(기본 `claude-opus-5-6`) 또는 `OPENAI_MODEL`(기본 `gpt-4.1-mini`). 뒤에 역할을 넣은 `*_PARSE_MODEL`, `*_PLANNER_MODEL`, `*_REVISION_MODEL`, `*_CHAT_MODEL`이 있으면 그 값을 우선합니다.
 - Claude 호출: 응답 한도 16,000토큰(사고 포함), 제한 시간 180초, 도구 강제 없음. 지원 모델에서는 effort를 일정 생성·재조정 `medium`, 요청 해석 `low`로 보냅니다. OpenAI 호출의 제한 시간은 60초입니다.
-- 재시도: 일시적 통신 오류는 호출마다 최대 2회 다시 시도합니다. 그래도 실패하면 Mock으로 대체하지 않고 실행을 오류로 끝냅니다.
+- 재시도: 일시적 통신 오류는 호출마다 최대 2회 다시 시도합니다. 그래도 실패하면 Mock으로 대체하지 않고 실행을 오류로 끝냅니다. 마지막 오류에는 `publicError`로 정리한 원인만 담습니다.
+- 제한 시간: 실행 하나는 5분까지입니다. 넘으면 `AbortSignal`로 진행 중인 LLM 호출을 중단하고 오류로 끝냅니다. 브라우저 연결이 끊긴 실행은 중단하지 않고 결과를 저장합니다.
 - 잘린 응답, 거절, 스키마에 맞지 않는 응답은 성공으로 처리하지 않습니다.
 - 비용: 실제 LLM과 임베딩은 과금됩니다. 노드별 최대 호출 수는 [ARCHITECTURE.md](ARCHITECTURE.md), 실제 토큰은 노드 로그의 `tokenUsage`에 있습니다.
 
@@ -42,4 +43,4 @@
 
 - API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 직렬화할 때 OpenAI·Anthropic 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
 - debug 꺼짐: 검색 실험실·지식 조회 403, 로그는 요약 필드만, 결과의 `context`·`executionLogs`·`raw` 비움
-- 세션: HttpOnly 쿠키, 유휴 24시간 정리, 실행 이력 25건, 세션당 동시 실행 1건
+- 세션: HttpOnly 쿠키, 유휴 24시간 뒤 대화 저장소와 함께 정리, 실행 이력 25건, 동시 실행은 세션당 1건(409)·서버 전체 3건(429)

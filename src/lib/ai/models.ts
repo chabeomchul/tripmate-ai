@@ -18,8 +18,8 @@ export type Recorder = {
   usage: (usage: Usage) => void;
   tool: (record: ToolRecord) => void;
 };
-/** 응답은 받았지만 결과로 쓸 수 없는 경우. message는 사용자에게 그대로 보여 준다. */
-class UnusableAnswerError extends Error {}
+/** message를 사용자에게 그대로 보여 주는 오류. 키나 내부 정보를 넣지 않는다. */
+export class PublicError extends Error {}
 
 /** 역할별 모델(예: ANTHROPIC_PLANNER_MODEL)이 없으면 provider의 기본 모델을 사용한다. */
 export function modelName(role: Role) {
@@ -52,11 +52,20 @@ function anthropicModel(role: Role) {
     }),
   });
 }
+/** 틀린 설정값을 기본값으로 바꿔 실제 호출로 이어지는 일을 막는다. */
+export function assertValidSettings() {
+  const { invalidSettings } = config();
+  if (invalidSettings.length)
+    throw new PublicError(
+      `환경 변수 설정값이 올바르지 않습니다: ${invalidSettings.join(", ")}`,
+    );
+}
 /** Mock에서 실수로 유료 호출을 하거나, 키가 없는데 조용히 대체되는 일을 막는다. */
 function usesClaude() {
   const { provider } = config();
   if (provider === "mock")
     throw new Error("Mock 모드에서는 AI를 호출하지 않습니다.");
+  assertValidSettings();
   return provider === "anthropic";
 }
 /** 토큰을 기록하고, 중간에 끊긴 응답을 성공이나 도구 호출로 처리하지 않게 막는다. */
@@ -76,14 +85,14 @@ function accept(message: BaseMessage, recorder: Recorder) {
     case "max_tokens":
     case "length":
     case "model_context_window_exceeded":
-      throw new UnusableAnswerError(
+      throw new PublicError(
         "AI 응답이 길이 한도에서 잘렸습니다. 여행 기간이나 요청을 줄여 다시 시도하세요.",
       );
     case "refusal":
     case "content_filter":
-      throw new UnusableAnswerError("AI가 이 요청에 대한 답변을 거절했습니다.");
+      throw new PublicError("AI가 이 요청에 대한 답변을 거절했습니다.");
     case "schema_enforcement_failed":
-      throw new UnusableAnswerError(
+      throw new PublicError(
         "AI 응답 형식이 올바르지 않습니다. 다시 시도하세요.",
       );
   }
@@ -237,16 +246,20 @@ export async function toolLoop(
 }
 /** 외부 오류 원문에는 키 일부나 요청 본문이 섞일 수 있어 종류만 알린다. */
 export function publicError(error: unknown) {
-  if (error instanceof UnusableAnswerError) return error.message;
+  if (error instanceof PublicError) return error.message;
   const status = (error as { status?: unknown } | null)?.status;
   const name =
     error instanceof Error ? `${error.name} ${error.constructor.name}` : "";
-  if (status === 401 || status === 403) return "AI 서비스 인증에 실패했습니다.";
-  if (status === 429) return "AI 서비스 사용 한도를 초과했습니다.";
+  if (status === 401 || status === 403)
+    return "AI 서비스 인증에 실패했습니다. API 키를 확인하세요.";
+  if (status === 404)
+    return "AI 모델을 찾지 못했습니다. 모델 설정을 확인하세요.";
+  if (status === 429)
+    return "AI 서비스 사용 한도를 초과했습니다. 잠시 후 다시 시도하거나 사용량을 확인하세요.";
   if (typeof status === "number") return `AI 서비스 오류(${status})입니다.`;
   if (/timeout|connection/i.test(name))
     return "AI 서비스에 연결하지 못했습니다.";
   if (/zod|parser|parsing|syntax/i.test(name))
-    return "AI 응답 형식이 올바르지 않습니다.";
+    return "AI 응답 형식이 올바르지 않습니다. 다시 시도하세요.";
   return "단계 실행 중 오류가 발생했습니다.";
 }
