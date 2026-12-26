@@ -173,7 +173,11 @@ test("둘째 날만 실내로 바꾸고 나머지 날은 보존한다", async ()
   assert.deepEqual(b.previousItinerary, a.itinerary);
   assert.deepEqual(b.previousBudget, a.budgetSummary);
   // 조건은 이후 대화에도 이어진다.
-  const d = await c.act("replace", ids(b, 2)[0]);
+  // 실내 관광지는 세 곳뿐이라 남은 후보가 없을 수 있어, 후보가 많은 실내 명소를 바꾼다.
+  const museum = b.itinerary[1].visits.find(
+    (v) => v.place.category === "indoor",
+  )!;
+  const d = await c.act("replace", museum.place.id);
   valid(d);
   assert.ok(d.itinerary[1].visits.every((v) => v.place.indoor));
 });
@@ -398,4 +402,31 @@ test("Mock 해석기 표현", () => {
   assert.deepEqual(read("카페 가고 싶어").add[0]?.category, "cafe");
   assert.deepEqual(read("카페는 빼줘").avoidCategories, ["cafe"]);
   assert.equal(read("야외도 괜찮아").clearWeather, true);
+});
+
+test("음식점이 두 곳인 날은 저녁에 먹고, 다른 날을 바꿔도 시각이 유지된다", async () => {
+  let checked = 0;
+  let preserved = 0;
+  for (const budget of [600000, 800000, 1500000]) {
+    const c = conversation();
+    const a = await c.start({ children: 1, budget });
+    valid(a);
+    for (const d of a.itinerary.slice(0, -1)) {
+      const meals = d.visits.filter((v) => v.place.category === "restaurant");
+      if (meals.length < 2) continue;
+      checked++;
+      assert.ok(meals.at(-1)!.arrival >= "17:00", meals.at(-1)!.arrival);
+      assert.ok(d.endArrival <= a.preferences.dayEnd);
+    }
+    const b = await c.chat("둘째 날을 실내로 바꿔줘");
+    valid(b);
+    // 예산을 넘어 재조정하면 여행 전체를 다시 짜는 것이 기존 규칙이다.
+    if (b.retryCount) continue;
+    preserved++;
+    assert.deepEqual(
+      [b.itinerary[0], b.itinerary[2]],
+      [a.itinerary[0], a.itinerary[2]],
+    );
+  }
+  assert.ok(checked > 0 && preserved > 0);
 });
