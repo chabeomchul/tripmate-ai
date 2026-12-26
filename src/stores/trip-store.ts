@@ -9,6 +9,7 @@ import {
 import {
   ApiError,
   DisconnectedError,
+  deleteJson,
   errorMessage,
   getJson,
   streamTrip,
@@ -57,6 +58,8 @@ type Store = {
   places: Place[];
   placesError: string | null;
   openError: string | null;
+  /** 보고 있던 일정을 지워 화면에서 치웠음 */
+  tripDeleted: boolean;
   loadConfig: () => Promise<void>;
   loadPlaces: () => Promise<void>;
   setDraft: (patch: Partial<Preferences>) => void;
@@ -69,6 +72,8 @@ type Store = {
   regenerate: () => Promise<void>;
   stopWaiting: () => void;
   openThread: (threadId: string) => Promise<void>;
+  /** 삭제하지 못했으면 이유를 돌려준다. */
+  deleteThread: (threadId: string) => Promise<string | null>;
 };
 
 const actionLabels: Record<Exclude<Action, "chat">, string> = {
@@ -98,6 +103,8 @@ const notProcessed =
   "연결이 끊겨 요청이 서버에서 처리되지 않았습니다. 다시 시도하세요.";
 const lostThread =
   "세션이 만료되어 이 일정은 더 수정할 수 없습니다. 같은 조건으로 새 일정을 만들 수 있습니다.";
+const deleteBusy =
+  "일정을 만들거나 바꾸는 중에는 삭제할 수 없습니다. 끝난 뒤 다시 시도하세요.";
 const isEdit = (request: TripRequest) => request.path !== "travel/generate";
 const isLost = (e: unknown) =>
   e instanceof ApiError && (e.status === 401 || e.status === 404);
@@ -105,6 +112,9 @@ const isLost = (e: unknown) =>
 export const useTripStore = create<Store>()((set, get) => {
   // 화면의 일정을 바꾸는 작업마다 번호를 매기고, 마지막 번호의 응답만 반영한다.
   let ticket = 0;
+  // 삭제 응답을 기다리는 여행과 여는 중인 여행. 지운 일정이 다시 나타나지 않게 한다.
+  let deleting: string | null = null;
+  let opening: string | null = null;
 
   const patchRun = (patch: Partial<Run>) =>
     set(({ run }) => ({ run: { ...run, ...patch } }));
@@ -181,6 +191,7 @@ export const useTripStore = create<Store>()((set, get) => {
       set(({ run, messages }) => ({
         trip,
         openError: null,
+        tripDeleted: false,
         run: {
           status: "success",
           request,
@@ -277,6 +288,29 @@ export const useTripStore = create<Store>()((set, get) => {
     }
   }
 
+  /** 서버에서 사라진 여행을 화면에서도 치운다. */
+  function forget(threadId: string) {
+    if (opening === threadId) ticket++;
+    set(({ config, trip, run }) => {
+      const viewing = trip?.threadId === threadId;
+      // 새 일정을 만드는 중이거나 실패했다면 그 진행과 오류는 지운 일정과 관계없다.
+      const keepRun =
+        run.request?.path === "travel/generate" && run.status !== "success";
+      return {
+        config: config && {
+          ...config,
+          history: config.history.filter((h) => h.threadId !== threadId),
+        },
+        ...(viewing && {
+          trip: null,
+          tripDeleted: true,
+          messages: [],
+          run: keepRun ? run : { status: "idle", logs: [] },
+        }),
+      };
+    });
+  }
+
   return {
     config: null,
     configError: null,
@@ -287,6 +321,7 @@ export const useTripStore = create<Store>()((set, get) => {
     places: [],
     placesError: null,
     openError: null,
+    tripDeleted: false,
 
     async loadConfig() {
       try {
@@ -325,7 +360,8 @@ export const useTripStore = create<Store>()((set, get) => {
 
     async revise(action, { message = "", place }) {
       const { trip, run } = get();
-      if (!trip || run.status === "streaming") return;
+      if (!trip || run.status === "streaming" || deleting === trip.threadId)
+        return;
       const label =
         action === "chat"
           ? message
@@ -346,7 +382,9 @@ export const useTripStore = create<Store>()((set, get) => {
     },
 
     async retry() {
-      const { request, pending, threadLost } = get().run;
+      const { trip, run } = get();
+      const { request, pending, threadLost } = run;
+      if (request && isEdit(request) && deleting === trip?.threadId) return;
       if (request && !threadLost) await execute(request, pending);
     },
 
@@ -366,6 +404,7 @@ export const useTripStore = create<Store>()((set, get) => {
     async openThread(threadId) {
       if (get().run.status === "streaming") return;
       const mine = ++ticket;
+      opening = threadId;
       try {
         const trip = await getJson<Trip>(`travel/${threadId}`);
         if (ticket !== mine) return;
@@ -373,11 +412,48 @@ export const useTripStore = create<Store>()((set, get) => {
           trip,
           draft: trip.preferences,
           openError: null,
+          tripDeleted: false,
           run: { status: "idle", logs: [] },
           messages: [{ role: "assistant", text: trip.finalResponse }],
         });
       } catch (e) {
         if (ticket === mine) set({ openError: errorMessage(e) });
+      } finally {
+        if (ticket === mine) opening = null;
+      }
+    },
+
+    async deleteThread(threadId) {
+      if (get().run.status === "streaming" || deleting) return deleteBusy;
+      deleting = threadId;
+      try {
+        await deleteJson(`travel/${threadId}`);
+        forget(threadId);
+        return null;
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : undefined;
+        if (status === 409) return deleteBusy;
+        if (status === 401) {
+          // 세션이 없어 지우지 못한 것이다. 새 세션의 빈 목록을 삭제로 오해하지 않는다.
+          await get().loadConfig();
+          return errorMessage(e);
+        }
+        // 응답을 못 받았거나 이미 없다고 하면, 정말 사라졌는지 새 목록으로 확인한다.
+        if (status !== 0 && status !== 404) return errorMessage(e);
+        try {
+          const config = normalizeConfig(
+            await getJson<ConfigResponse>("config"),
+          );
+          set({ config, configError: null });
+          if (config.history.some((h) => h.threadId === threadId))
+            return errorMessage(e);
+          forget(threadId);
+          return null;
+        } catch {
+          return errorMessage(e);
+        }
+      } finally {
+        deleting = null;
       }
     },
   };

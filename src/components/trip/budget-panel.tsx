@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import type { Trip } from "@/types";
 import { costRows, won } from "@/components/lib/format";
+import { estimatedCost, usedPlaces } from "@/components/lib/place-info";
 
 export function BudgetPanel({ trip }: { trip: Trip }) {
   const { budgetSummary: b, preferences: p } = trip;
@@ -17,6 +18,8 @@ export function BudgetPanel({ trip }: { trip: Trip }) {
   const data = rows.filter((r) => !r.excluded && r.value > 0);
   const used = Math.round((b.total / p.budget) * 100);
   const over = b.remaining < 0;
+  const estimated = estimatedCost(trip);
+  const sample = usedPlaces(trip).some((v) => v.isSample);
   return (
     <div className="space-y-8">
       <div>
@@ -123,9 +126,16 @@ export function BudgetPanel({ trip }: { trip: Trip }) {
           <Total label="앞으로 낼 금액" value={b.outstanding} />
         </tfoot>
       </table>
+      {estimated.count > 0 && (
+        <p className="rounded-lg bg-tewak-soft px-4 py-3 text-[15px]">
+          총 예상 비용에는 공식 요금이 없어 추정한 금액이 섞여 있습니다. 장소{" "}
+          {estimated.count}곳, 합계 {won(estimated.amount)}입니다.
+        </p>
+      )}
       <p className="text-sm text-basalt">
-        항공료는 포함하지 않습니다. 샘플 가격으로 계산한 예상치이며 실제 결제
-        금액과 다를 수 있습니다.
+        항공료는 포함하지 않습니다. {sample && "샘플 가격으로 계산한 "}
+        예상치이며 실제 결제 금액과 다를 수 있습니다.
+        {!sample && " 요금은 방문 전에 확인하세요."}
       </p>
     </div>
   );

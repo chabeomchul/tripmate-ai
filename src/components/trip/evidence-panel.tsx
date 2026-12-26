@@ -3,6 +3,7 @@ import type { Trip } from "@/types";
 import { categoryLabels } from "@/components/lib/format";
 import { splitQueries } from "@/components/lib/trip-text";
 import { useTripStore } from "@/stores/trip-store";
+import { PlaceDetails } from "./place-details";
 import { Badge } from "@/components/ui/badge";
 
 export function EvidencePanel({ trip }: { trip: Trip }) {
@@ -61,8 +62,10 @@ export function EvidencePanel({ trip }: { trip: Trip }) {
               </p>
             </details>
             <p className="mt-1 text-sm text-basalt">
-              {h.place.address}, 출처: {h.place.source}
+              {h.place.address}
+              {h.place.isSample && `, 출처: ${h.place.source}`}
             </p>
+            <PlaceDetails place={h.place} />
           </li>
         ))}
       </ul>

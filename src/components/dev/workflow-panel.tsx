@@ -31,7 +31,7 @@ export function WorkflowPanel() {
   const config = useTripStore((s) => s.config);
   const generate = useTripStore((s) => s.generate);
   const retry = useTripStore((s) => s.retry);
-  const [source, setSource] = useState(LIVE);
+  const [chosen, setSource] = useState(LIVE);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [nodeName, setNodeName] = useState<string | null>(null);
   const [executionId, setExecutionId] = useState<string | null>(null);
@@ -58,6 +58,10 @@ export function WorkflowPanel() {
     void action();
   }
 
+  // 보던 실행 기록의 일정이 삭제되면 실시간으로 돌아간다.
+  const source = config?.history.some((h) => h.runId === chosen)
+    ? chosen
+    : LIVE;
   const live = source === LIVE;
   const logs: Log[] = live
     ? run.logs

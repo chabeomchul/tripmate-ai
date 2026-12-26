@@ -14,6 +14,13 @@ import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { describeMode, setupGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
 import { dateLabel, localIso } from "./format";
+import { groupHistory, savedLabel } from "./history";
+import {
+  estimatedCost,
+  estimateMark,
+  officialRows,
+  phoneHref,
+} from "./place-info";
 import { tripToMarkdown } from "./markdown";
 import { editMoney } from "./money";
 import { readNdjson } from "./ndjson";
@@ -544,4 +551,118 @@ test("401이면 세션을 다시 받고 한 번만 재시도한다", async () =>
   };
   await assert.rejects(withSession(other, renew), /오류/);
   assert.equal(calls, 1);
+});
+
+test("지난 일정: 여행마다 묶고 최신 시각과 처음 제목을 쓴다", () => {
+  const item = (
+    runId: string,
+    threadId: string,
+    title: string,
+    day: string,
+  ) => ({
+    runId,
+    threadId,
+    title,
+    savedAt: `2027-01-${day}T03:00:00Z`,
+  });
+  const trips = groupHistory([
+    item("r4", "a", "삭제: 카페", "04"),
+    item("r3", "b", "가족 여행", "03"),
+    item("r2", "a", "고정: 바다", "02"),
+    item("r1", "a", "바다 여행", "01"),
+  ]);
+  assert.deepEqual(
+    trips.map((t) => [t.threadId, t.title, t.edits, t.savedAt?.slice(8, 10)]),
+    [
+      ["a", "바다 여행", 2, "04"],
+      ["b", "가족 여행", 0, "03"],
+    ],
+  );
+});
+
+test("저장 시각: 없거나 틀리면 비우고 다른 해면 연도를 붙인다", () => {
+  const now = new Date(2027, 0, 9);
+  const at = (y: number) => new Date(y, 0, 5, 15, 7).toISOString();
+  assert.equal(savedLabel(undefined, now), "");
+  assert.equal(savedLabel("어제", now), "");
+  assert.match(savedLabel(at(2027), now), /^1월 5일.*3:07 저장$/);
+  assert.match(savedLabel(at(2026), now), /^2026년 1월 5일/);
+});
+
+test("장소 자료: 추정 표시, 원문의 줄바꿈, 휴무 요일, 전화 링크", () => {
+  const bare = place("a");
+  assert.equal(estimateMark(bare, "price"), "");
+  assert.deepEqual(officialRows(bare), []);
+  const real: Place = {
+    ...bare,
+    estimated: ["hours"],
+    closedWeekdays: [1, 2],
+    officialInfo: { hours: "09:00<br />18:00 <b>입장</b>" },
+    phone: "064-123-4567",
+    checkedAt: "2027-01-01",
+  };
+  assert.equal(estimateMark(real, "hours"), " (추정)");
+  assert.equal(estimateMark(real, "price"), "");
+  // <br>만 줄바꿈이 되고 다른 태그는 글자로 남는다.
+  assert.deepEqual(
+    officialRows(real).map((r) => r.value),
+    [
+      "09:00\n18:00 <b>입장</b>",
+      "월요일, 화요일",
+      "064-123-4567",
+      "2027-01-01",
+    ],
+  );
+  assert.equal(phoneHref("064-123-4567"), "tel:0641234567");
+  assert.equal(phoneHref("관리소 064-123-4567, 064-1"), undefined);
+});
+
+test("추정 금액: 총액에 들어간 장소와 숙소만 더하고 Markdown에 알린다", () => {
+  const itinerary = [
+    day(1, [
+      ["a", "10:00"],
+      ["b", "11:00"],
+    ]),
+  ];
+  const guess = (p: Place): Place => ({
+    ...p,
+    isSample: false,
+    estimated: ["price", "hours"],
+    source: "공식 <자료>",
+  });
+  itinerary[0].visits[0].place = guess(place("a"));
+  itinerary[0].visits[1].place = { ...place("b"), isSample: false };
+  const hotel = {
+    ...guess(place("h")),
+    category: "hotel" as const,
+    pricingType: "PER_ROOM_PER_NIGHT" as const,
+    basePrice: 90000,
+    capacity: 2,
+  };
+  const base = { ...defaults, startDate: "2027-01-01", endDate: "2027-01-02" };
+  const tripOf = (patch: object) => {
+    const preferences = { ...base, ...patch };
+    return {
+      preferences,
+      itinerary,
+      hotel,
+      budgetSummary: budget(preferences, itinerary, hotel),
+      validationErrors: [],
+      isValid: true,
+    } as unknown as Trip;
+  };
+  const trip = tripOf({ includeHotel: true });
+  assert.deepEqual(estimatedCost(trip), {
+    count: 2,
+    amount: 14000 + trip.budgetSummary.accommodation,
+  });
+  assert.ok(trip.budgetSummary.accommodation > 0);
+  for (const patch of [{ includeHotel: false }, { hotelBooked: true }])
+    assert.deepEqual(estimatedCost(tripOf(patch)), { count: 1, amount: 14000 });
+  const text = tripToMarkdown(trip);
+  assert.ok(text.includes("| 14,000원 (추정) |"));
+  assert.ok(text.includes("| 14,000원 |"));
+  assert.ok(text.includes("추정한 금액이 섞여 있습니다. (장소 2곳"));
+  assert.ok(text.includes("- a: 운영 09:00~20:00 (추정), 출처 공식 &lt;자료>"));
+  assert.ok(!text.includes("샘플"));
 });

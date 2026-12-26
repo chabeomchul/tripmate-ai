@@ -45,6 +45,9 @@ export const getJson = async <T>(path: string) =>
 export const postJson = async <T>(path: string, body: unknown = {}) =>
   (await (await request(path, post(body))).json()) as T;
 
+export const deleteJson = async <T>(path: string) =>
+  (await (await request(path, { method: "DELETE" })).json()) as T;
+
 type StreamEvent =
   | { type: "log"; log: Log }
   | { type: "result"; trip: Trip }
