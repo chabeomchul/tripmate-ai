@@ -13,10 +13,10 @@ pnpm.cmd install --frozen-lockfile
 Copy-Item .env.example .env.local
 ```
 
-`.env.local`에서 아래 세 모드 중 하나를 고른 뒤 실행합니다.
+`.env.local`에서 아래 모드 중 하나를 고른 뒤 실행합니다.
 
 ```powershell
-pnpm.cmd dev      # http://localhost:3000
+pnpm.cmd dev      # http://localhost:3000 (이 PC에서만 접속)
 pnpm.cmd build; pnpm.cmd start
 ```
 

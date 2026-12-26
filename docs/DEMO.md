@@ -4,7 +4,7 @@
 
 ## 준비
 
-`.env.local`에 `ENABLE_MOCK_MODE=true`, `ENABLE_DEBUG_MODE=true` 설정 후 `pnpm.cmd dev`. 시연 첫머리에 "지금은 Mock이라 LLM 품질 시연이 아니다"라고 말합니다.
+`.env.local`에 `ENABLE_MOCK_MODE=true`, `ENABLE_DEBUG_MODE=true`, `PLACE_DATA=sample` 설정 후(아래 숫자는 예시 장소 100곳 기준) `pnpm.cmd dev`. 시연 첫머리에 "지금은 Mock이라 LLM 품질 시연이 아니다"라고 말합니다.
 
 ## 1. RAG 검색 실험실 (3분)
 
