@@ -1,5 +1,8 @@
 // 화면 E2E 설정. 기본은 Mock 운영 서버를 직접 띄우고 테스트가 끝나면 내린다.
 // 이미 띄운 서버를 쓰려면 E2E_BASE_URL을 지정한다.
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const external = process.env.E2E_BASE_URL;
@@ -8,6 +11,11 @@ const baseURL = external || "http://localhost:3100";
 const channel =
   process.env.E2E_CHANNEL ||
   (process.platform === "win32" ? "msedge" : undefined);
+
+// 실제 .data에 테스트 일정을 남기지 않도록 서버마다 임시 폴더에 저장하고 끝나면 지운다.
+const data = path.join(tmpdir(), `tripmate-e2e-${process.pid}`);
+if (!external)
+  process.on("exit", () => rmSync(data, { recursive: true, force: true }));
 
 export default defineConfig({
   testDir: ".",
@@ -44,7 +52,11 @@ export default defineConfig({
           url: baseURL,
           timeout: 300_000,
           reuseExistingServer: false,
-          env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "true" },
+          env: {
+            ENABLE_MOCK_MODE: "true",
+            ENABLE_DEBUG_MODE: "true",
+            TRIP_DATA_DIR: path.join(data, "debug-on"),
+          },
         },
         {
           // 앞 서버의 빌드가 끝난 뒤 시작한다. 개발자 모드를 끈 확인용이다.
@@ -53,7 +65,11 @@ export default defineConfig({
           url: "http://localhost:3101",
           timeout: 120_000,
           reuseExistingServer: false,
-          env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "false" },
+          env: {
+            ENABLE_MOCK_MODE: "true",
+            ENABLE_DEBUG_MODE: "false",
+            TRIP_DATA_DIR: path.join(data, "debug-off"),
+          },
         },
       ],
 });

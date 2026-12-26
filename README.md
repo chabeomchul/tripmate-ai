@@ -88,6 +88,7 @@ ENABLE_DEBUG_MODE=true
 | `ENABLE_DEBUG_MODE`        | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그                                                             |
 | `ENABLE_MOCK_MODE`         | `false`                           | `true`이면 LLM과 검색을 모두 Mock으로 실행                                         |
 | `ENABLE_MOCK_SEARCH`       | `false`                           | `true`이면 검색 임베딩만 Mock으로 실행                                             |
+| `TRIP_DATA_DIR`            | `.data`                           | 만든 일정을 저장할 폴더                                                            |
 
 역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
@@ -95,11 +96,12 @@ ENABLE_DEBUG_MODE=true
 
 ## API와 세션 흐름
 
-1. `GET /api/config`: 설정과 실행 이력을 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict)가 발급됩니다.
+1. `GET /api/config`: 설정, 실행 이력(`history`), 저장 문제 안내(`storageWarnings`)를 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict, 1년)가 발급됩니다.
 2. `POST /api/travel/generate`: 여행 조건을 보냅니다. 응답은 NDJSON 스트림입니다.
 3. `POST /api/travel/revise` 또는 `POST /api/chat`: `{ threadId, action, message, placeId? }`. `action`은 `chat | lock | unlock | delete | replace`입니다.
 4. `GET /api/travel/:threadId`, `GET /api/workflow/:runId`: 같은 세션에서만 조회됩니다(`workflow`는 debug 전용).
-5. debug 전용: `GET /api/knowledge`, `POST /api/knowledge/index`, `POST /api/search`.
+5. `DELETE /api/travel/:threadId`: 일정 하나를 이력까지 지웁니다. 성공하면 `{ "ok": true }`입니다.
+6. debug 전용: `GET /api/knowledge`, `POST /api/knowledge/index`, `POST /api/search`.
 
 NDJSON은 한 줄에 JSON 하나입니다.
 
@@ -118,10 +120,20 @@ NDJSON은 한 줄에 JSON 하나입니다.
 | 404  | 경로 없음, 해당 세션의 여행 아님                              |
 | 409  | 같은 세션의 요청이 진행 중                                    |
 | 429  | 서버 전체에서 일정 3개를 이미 실행 중                         |
+| 500  | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음          |
 | 502  | 검색·인덱싱 중 API 오류                                       |
 | 503  | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
 
-세션과 이력은 서버 메모리에만 있습니다. 서버를 재시작하면 사라지고, 여러 인스턴스 배포는 지원하지 않습니다.
+### 일정 저장
+
+일정은 `.data/trips` 아래에 하나당 파일 하나로 저장되어 서버를 껐다 켜도 남고, 대화로 이어서 바꿀 수 있습니다. git에는 올라가지 않습니다.
+
+- 어느 일정이 내 것인지는 브라우저 쿠키로 정합니다. 쿠키를 지우거나 다른 브라우저로 열면 파일이 있어도 목록에 나오지 않습니다.
+- 일정은 자동으로 지우지 않습니다. 일정마다 최근 실행 3건만 로그와 검색 원본을 남기고, 그 이전 실행은 일정과 비용만 남깁니다.
+- 파일에는 여행 조건과 메모가 암호화 없이 들어 있습니다. API 키와 쿠키 값은 넣지 않습니다.
+- 저장하지 못하면 결과와 함께 이유를 알립니다. 서버를 끄기 전에 문제를 해결하고 새로고침하면 다시 저장합니다.
+- 깨진 파일은 지우지 않고 위치를 알리며, 나머지 일정은 그대로 쓸 수 있습니다.
+- 백업하려면 서버를 끄고 `.data` 폴더를 복사하세요. 여러 서버가 같은 폴더를 함께 쓰는 것은 지원하지 않습니다.
 
 ## 테스트
 

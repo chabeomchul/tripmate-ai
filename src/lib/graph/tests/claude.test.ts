@@ -1,5 +1,6 @@
 // Claude 경로 테스트. 진짜 ChatAnthropic 클라이언트를 로컬 Messages API 대역에 연결한다.
 // 대역은 claude-opus-5-6이 400으로 거부하는 요청 형태를 똑같이 거부한다. 모델 품질은 검증하지 않는다.
+import "../../../../tests/temp-data";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
