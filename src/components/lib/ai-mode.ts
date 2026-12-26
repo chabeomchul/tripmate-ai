@@ -4,6 +4,8 @@ export type AppConfig = {
   provider: string;
   debug: boolean;
   configured: boolean;
+  /** 값이 틀린 환경 변수의 이름. 이전 서버 응답에는 없다. */
+  invalidSettings?: string[];
   model: string;
   embedding: string;
   /** 이 세션에서 실행 중인 요청이 있는지. 이전 서버 응답에는 없다. */
@@ -25,6 +27,7 @@ const providerNames: Record<string, string> = {
   anthropic: "Claude",
   openai: "OpenAI",
   mock: "Mock",
+  unknown: "설정 오류",
 };
 export const providerName = (provider: string) =>
   providerNames[provider] ?? provider;
@@ -55,9 +58,22 @@ export function describeMode(c: Mode) {
       };
 }
 
-/** 서버는 어떤 키가 빠졌는지 알려 주지 않으므로 이 설정에 필요한 키를 모두 안내한다. */
-export function missingKeyGuide(c: Pick<Mode, "provider" | "mockSearch">) {
+/**
+ * 틀린 설정값이 있으면 그 변수를, 아니면 이 설정에 필요한 키를 모두 안내한다.
+ * 서버는 어떤 키가 빠졌는지 알려 주지 않는다.
+ */
+export function setupGuide(
+  c: Pick<AppConfig, "provider" | "mockSearch" | "invalidSettings">,
+) {
   const restart = "서버의 .env.local을 고친 뒤 서버를 다시 시작하세요.";
+  if (c.invalidSettings?.length) {
+    const allowed = c.invalidSettings.map((name) =>
+      name === "LLM_PROVIDER"
+        ? `${name}(anthropic 또는 openai)`
+        : `${name}(true 또는 false)`,
+    );
+    return `환경 변수 값이 올바르지 않습니다: ${allowed.join(", ")}. ${restart}`;
+  }
   if (c.provider === "anthropic")
     return c.mockSearch
       ? `Claude로 일정을 만들려면 ANTHROPIC_API_KEY가 필요합니다. ${restart}`

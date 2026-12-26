@@ -11,7 +11,7 @@ import {
 import { budget } from "@/lib/engine";
 import { ApiError, streamTrip } from "@/hooks/api";
 import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
-import { describeMode, missingKeyGuide, normalizeConfig } from "./ai-mode";
+import { describeMode, setupGuide, normalizeConfig } from "./ai-mode";
 import { compareItineraries } from "./compare";
 import { dateLabel, localIso } from "./format";
 import { tripToMarkdown } from "./markdown";
@@ -296,10 +296,18 @@ test("AI 모드: 세 상태를 구분하고 새 필드가 없는 응답도 해�
 
 test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () => {
   const guide = (provider: string, mockSearch: boolean) =>
-    missingKeyGuide({ provider, mockSearch });
+    setupGuide({ provider, mockSearch });
   assert.ok(!guide("anthropic", true).includes("OPENAI"));
   assert.match(guide("anthropic", false), /ANTHROPIC_API_KEY.*OPENAI_API_KEY/);
   assert.ok(!guide("openai", false).includes("ANTHROPIC"));
+  // 설정값이 틀렸으면 키가 아니라 그 변수를 고치라고 한다.
+  const invalid = setupGuide({
+    provider: "unknown",
+    mockSearch: false,
+    invalidSettings: ["LLM_PROVIDER", "ENABLE_MOCK_MODE"],
+  });
+  assert.match(invalid, /LLM_PROVIDER.*ENABLE_MOCK_MODE/);
+  assert.ok(!invalid.includes("API_KEY"));
 });
 
 test("입력 중인 잘못된 날짜에도 표시 함수가 예외를 내지 않는다", () => {

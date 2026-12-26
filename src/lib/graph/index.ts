@@ -1,5 +1,6 @@
 import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 import type { Log, RequestInput, Trip } from "@/types";
+import { assertValidSettings, PublicError } from "@/lib/ai/models";
 import { closeRun, observed, openRun, type Route } from "./logging";
 import * as work from "./nodes";
 import { maxRetries, TripState, type State } from "./state";
@@ -25,19 +26,17 @@ const to =
 
 // 개발 서버가 모듈을 다시 읽어도 대화가 끊기지 않도록 저장소를 전역에 하나만 둔다.
 const shared = globalThis as typeof globalThis & {
-  tripCheckpoints?: { saver: MemorySaver; used: Map<string, number> };
+  tripMemory?: { saver: MemorySaver; threads: Map<string, Set<string>> };
 };
-const checkpoints = (shared.tripCheckpoints ??= {
+const checkpoints = (shared.tripMemory ??= {
   saver: new MemorySaver(),
-  used: new Map(),
+  threads: new Map(),
 });
-const day = 86400000;
-async function forgetOldThreads(now: number) {
-  for (const [thread, time] of checkpoints.used)
-    if (now - time > day) {
-      checkpoints.used.delete(thread);
-      await checkpoints.saver.deleteThread(thread);
-    }
+/** 세션이 만료될 때 대화도 함께 지운다. 따로 만료하면 화면에 있는 여행을 바꿀 수 없게 된다. */
+export async function forgetSession(sessionId: string) {
+  const threads = checkpoints.threads.get(sessionId) ?? [];
+  checkpoints.threads.delete(sessionId);
+  for (const thread of threads) await checkpoints.saver.deleteThread(thread);
 }
 
 export const graph = new StateGraph(TripState)
@@ -148,25 +147,30 @@ export const graph = new StateGraph(TripState)
   .addEdge("requestUserAdjustment", END)
   .compile({ checkpointer: checkpoints.saver });
 
-/** 요청 하나를 그래프로 실행한다. 노드가 실패하면 오류를 그대로 던진다. */
+/**
+ * 요청 하나를 그래프로 실행한다. 노드가 실패하면 오류를 그대로 던진다.
+ * signal이 중단되면 진행 중인 LLM 호출까지 멈추고 signal의 reason을 던진다.
+ */
 export async function runTrip({
   input,
   sessionId,
   threadId,
   runId,
   emit,
+  signal,
 }: {
   input: RequestInput;
   sessionId: string;
   threadId: string;
   runId: string;
   emit: (log: Log) => void;
+  signal?: AbortSignal;
 }): Promise<Trip> {
-  const now = Date.now();
-  await forgetOldThreads(now);
+  assertValidSettings();
   // 세션까지 키에 포함해 다른 사용자가 같은 threadId를 알아도 상태를 공유하지 않는다.
   const thread = `${sessionId}:${threadId}`;
-  checkpoints.used.set(thread, now);
+  const threads = checkpoints.threads.get(sessionId) ?? new Set();
+  checkpoints.threads.set(sessionId, threads.add(thread));
   const logs: Log[] = [];
   openRun({ runId, emit, logs });
   try {
@@ -174,6 +178,10 @@ export async function runTrip({
     const saved = await graph.getState(config);
     const before =
       "threadId" in input ? (saved.values as State).committed : null;
+    if ("threadId" in input && !before)
+      throw new PublicError(
+        "저장된 여행이 만료되었습니다. 여행을 다시 생성하세요.",
+      );
     const state = (await graph.invoke(
       { input },
       {
@@ -181,6 +189,8 @@ export async function runTrip({
         recursionLimit: 15 + maxRetries() * 7,
         // 요청이 끝날 때만 저장해 단계마다 검색 결과 사본이 쌓이지 않게 한다.
         durability: "exit",
+        // LangGraph가 노드 안의 모델 호출에도 같은 signal을 물려준다.
+        signal,
       },
     )) as State;
     const result = state.committed!;
@@ -204,6 +214,11 @@ export async function runTrip({
       executionLogs: logs,
       finalResponse: state.finalResponse,
     };
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+    // LangGraph는 노드를 기다리지 않고 끝난다. 멈춘 노드가 중단 로그를 남길 틈을 준다.
+    await new Promise((done) => setImmediate(done));
+    throw signal.reason;
   } finally {
     closeRun(runId);
   }

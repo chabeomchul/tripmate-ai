@@ -9,7 +9,9 @@ import { generate, merged, session } from "./api";
 function skipReason(): string | false {
   if (process.env.RUN_LIVE_API_TESTS !== "true")
     return "RUN_LIVE_API_TESTS=true 일 때만 실행";
-  const { mock, mockSearch, provider, configured } = config();
+  const { mock, mockSearch, provider, configured, invalidSettings } = config();
+  if (invalidSettings.length)
+    return `설정값이 올바르지 않음: ${invalidSettings.join(", ")}`;
   if (mock) return "실제 LLM 테스트이므로 ENABLE_MOCK_MODE를 꺼야 함";
   if (!configured) {
     const keys = new Set([
