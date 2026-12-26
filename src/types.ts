@@ -36,6 +36,15 @@ export type Place = {
     | "FREE";
   basePrice: number;
   capacity: number;
+  /** 공식 자료에 없어 분류별 기준으로 추정한 값. 화면에서 추정임을 알린다. */
+  estimated?: ("price" | "hours" | "duration" | "conditions")[];
+  /** 정기 휴무 요일(0=일요일). 날짜로 바꿀 수 있는 휴무만 넣는다. */
+  closedWeekdays?: number[];
+  /** 공식 자료의 이용 시간·요금·휴무 원문 */
+  officialInfo?: { hours?: string; price?: string; closed?: string };
+  phone?: string;
+  /** 자료를 가져온 날짜(YYYY-MM-DD) */
+  checkedAt?: string;
 };
 export const interests = [
   "자연경관",

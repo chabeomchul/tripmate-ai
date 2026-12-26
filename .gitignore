@@ -12,3 +12,5 @@ test-results/
 
 # next dev가 만드는 파일
 /AGENTS.md
+# 저장한 일정(개인 기록)
+/.data/
