@@ -1,7 +1,7 @@
 "use client";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { describeMode, missingKeyGuide } from "@/components/lib/ai-mode";
+import { describeMode, setupGuide } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { Notice } from "@/components/ui/notice";
 import { useTripStore } from "@/stores/trip-store";
@@ -35,7 +35,7 @@ export function StatusNotice() {
         className="rounded-none sm:px-6"
         title="AI 연결 설정이 필요합니다"
       >
-        {missingKeyGuide(config)} 키가 없어도 자동으로 Mock으로 바꾸지 않습니다.
+        {setupGuide(config)} 키가 없어도 자동으로 Mock으로 바꾸지 않습니다.
       </Notice>
     );
   const { kind, title, detail } = describeMode(config);

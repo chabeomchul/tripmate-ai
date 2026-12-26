@@ -13,6 +13,9 @@ const categoryWords: [Category, RegExp][] = [
   ["attraction", /관광지|명소/],
 ];
 const keywords = /카트|승마|서핑|도자기|감귤|요트|잠수함/;
+const keywordsIn = (text: string) => [
+  ...new Set(text.match(new RegExp(keywords, "g")) ?? []),
+];
 const numerals: Record<string, number> = {
   한: 1,
   두: 2,
@@ -29,16 +32,19 @@ const particle = /(은|는|이|가|을|를|도|만|로|으로|에|에서|와|과
 function toNumber(text: string) {
   return numerals[text] ?? Number(text);
 }
+/** 여행 기간을 벗어난 일차도 그대로 돌려준다. 버리면 "모든 날"로 잘못 읽힌다. */
 function daysIn(text: string, count: number): number[] {
   const found: number[] = [];
   if (/첫째?\s*날/.test(text)) found.push(1);
   if (/둘째\s*날|둘쨋날|이튿날/.test(text)) found.push(2);
   if (/셋째\s*날/.test(text)) found.push(3);
-  if (/넷째\s*날/.test(text)) found.push(4);
-  for (const m of text.matchAll(/(\d)\s*일\s*[차째]/g))
+  ["넷", "다섯", "여섯", "일곱"].forEach((word, i) => {
+    if (new RegExp(word + "째\\s*날").test(text)) found.push(i + 4);
+  });
+  for (const m of text.matchAll(/(\d{1,2})\s*일\s*[차째]/g))
     found.push(Number(m[1]));
   if (/마지막\s*날/.test(text)) found.push(count);
-  return [...new Set(found)].filter((d) => d >= 1 && d <= count);
+  return [...new Set(found)];
 }
 function timeIn(text: string, afternoonHint: boolean) {
   const m = text.match(
@@ -106,6 +112,13 @@ export function interpretLocally(
     const before = JSON.stringify(patch);
     const mentioned = daysIn(clause, scope.dayCount);
     if (mentioned.length) currentDays = mentioned;
+    // 없는 날만 가리키는 요청을 다른 날에 적용하지 않는다.
+    if (mentioned.length && !mentioned.some((d) => all.includes(d))) {
+      patch.unresolved.push(
+        `${clause} (여행은 ${scope.dayCount}일차까지입니다)`,
+      );
+      continue;
+    }
     const scoped = currentDays.length ? currentDays : anywhere;
 
     const money = amount(clause);
@@ -194,12 +207,18 @@ export function interpretLocally(
             `(?:${pattern.source})[을를은는도]?\\s*(\\d|한|두|세)\\s*(?:곳|군데|개)`,
           ),
         );
-        patch.add.push({
-          category,
-          day: mentioned.length ? mentioned[0] : (currentDays[0] ?? null),
-          count: count ? toNumber(count[1]) : 1,
-          keyword: clause.match(keywords)?.[0] ?? null,
-        });
+        // 여러 종류를 함께 말하면 소재는 체험에만 붙인다("카트랑 카페 추가").
+        const named =
+          words.length === 1 || category === "activity"
+            ? keywordsIn(clause)
+            : [];
+        for (const keyword of named.length ? named : [null])
+          patch.add.push({
+            category,
+            day: mentioned.length ? mentioned[0] : (currentDays[0] ?? null),
+            count: count && named.length < 2 ? toNumber(count[1]) : 1,
+            keyword,
+          });
       }
     }
     if (
@@ -219,7 +238,8 @@ export function interpretLocally(
     category: categoryWords.find(([, w]) => w.test(text))?.[0] ?? null,
     indoor: /실내|우천/.test(text),
     cheaper: patch.lowCost,
-    keyword: text.match(keywords)?.[0] ?? null,
+    // "승마 대신 카트로"에서 새로 원하는 것은 뒤에 나온 소재다.
+    keyword: keywordsIn(text.split(/대신|말고/).at(-1)!)[0] ?? null,
   };
   return patch;
 }

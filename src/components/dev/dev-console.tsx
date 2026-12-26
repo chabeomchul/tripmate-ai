@@ -61,7 +61,8 @@ export function DevConsole() {
             value={
               config.mock
                 ? "Mock"
-                : `${providerName(config.provider)} (${config.model})`
+                : providerName(config.provider) +
+                  (config.model && ` (${config.model})`)
             }
           />
           <Meta label="임베딩 모델" value={config.embedding} />

@@ -21,7 +21,10 @@ export type Constraints = {
   avoidCategories: Category[];
   wanted: Wanted[];
 };
-/** day가 null이면 여행 전체에서, 아니면 그날에 count곳 이상 필요하다. */
+/**
+ * day가 null이면 여행 전체에서, 아니면 그날에 count곳 이상 필요하다.
+ * keyword가 있으면 그 소재의 장소만, 없으면 그 종류의 모든 장소를 센다.
+ */
 export type Wanted = {
   category: Category;
   day: number | null;
@@ -88,6 +91,8 @@ export const TripState = Annotation.Root({
   replacements: Annotation<Replacement[]>,
   userRequest: Annotation<string>,
   notices: Annotation<string[]>,
+  /** 이번 요청에서 실제로 받아들인 조건이 하나라도 있는지 여부 */
+  applied: Annotation<boolean>,
   /** 이번 요청에서 변경할 수 있는 일차. 나머지 일차는 그대로 보존한다. */
   editDays: Annotation<number[]>,
   /** 후보 검색이나 재계획 없이 계산과 검증만 필요한 요청인지 여부 */

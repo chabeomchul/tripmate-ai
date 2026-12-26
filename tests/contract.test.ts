@@ -51,7 +51,7 @@ test("TC24 Mock은 명시적으로 켤 때만: 키가 없어도 자동 전환 �
   delete process.env.OPENAI_API_KEY;
   delete process.env.LLM_PROVIDER;
   delete process.env.ENABLE_MOCK_SEARCH;
-  for (const value of [undefined, "", "TRUE", "1", "false"]) {
+  for (const value of [undefined, "", "1", "false"]) {
     if (value === undefined) delete process.env.ENABLE_MOCK_MODE;
     else process.env.ENABLE_MOCK_MODE = value;
     assert.equal(config().mock, false, String(value));
@@ -82,6 +82,7 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
     provider: "anthropic",
     debug: false,
     configured: true,
+    invalidSettings: [],
     model: "claude-opus-5-6",
     embedding: "Mock",
   });
@@ -93,6 +94,44 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
   process.env.ENABLE_MOCK_MODE = "true";
   assert.equal(config().provider, "mock");
   assert.equal(config().mockSearch, true);
+});
+
+test("LLM_PROVIDER와 Mock 설정은 공백과 대소문자를 무시하고 틀린 값은 거부한다", (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  for (const name of Object.keys(process.env))
+    if (/^(OPENAI|ANTHROPIC)_|^LLM_PROVIDER$|^ENABLE_/.test(name))
+      delete process.env[name];
+  process.env.OPENAI_API_KEY = "test-only-not-a-real-key";
+  process.env.ANTHROPIC_API_KEY = "test-only-not-a-real-key";
+  for (const [value, provider] of [
+    [" Anthropic ", "anthropic"],
+    ["OPENAI", "openai"],
+    ["  ", "openai"],
+  ]) {
+    process.env.LLM_PROVIDER = value;
+    assert.equal(config().provider, provider);
+    assert.equal(config().configured, true);
+  }
+  process.env.ENABLE_MOCK_SEARCH = " True ";
+  assert.equal(config().mockSearch, true);
+  process.env.ENABLE_MOCK_MODE = "TRUE";
+  assert.equal(config().mock, true);
+  process.env.ENABLE_MOCK_MODE = " False ";
+  assert.equal(config().mock, false);
+  assert.equal(config().configured, true);
+
+  process.env.LLM_PROVIDER = "claude";
+  process.env.ENABLE_MOCK_SEARCH = "yes";
+  assert.equal(config().configured, false);
+  assert.equal(config().provider, "unknown");
+  assert.deepEqual(config().invalidSettings, [
+    "LLM_PROVIDER",
+    "ENABLE_MOCK_SEARCH",
+  ]);
+  assert.ok(!/claude|yes/.test(JSON.stringify(config())));
 });
 
 test("config는 API 키를 노출하지 않는다", (t) => {

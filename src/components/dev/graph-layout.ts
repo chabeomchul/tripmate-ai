@@ -37,9 +37,10 @@ export const narrow: Record<string, Point> = {
   requestUserAdjustment: { x: 230, y: 860 },
 };
 
-// 기본 흐름. 검증 결과에 따라 완성, 수정, 사용자 조정 요청 중 하나로 갈라진다.
+// 기본 흐름. 최소 비용이 예산을 넘으면 해석 직후 조정 요청으로 가고, 검증 결과에 따라 완성, 수정, 사용자 조정 요청 중 하나로 갈라진다.
 const flow: [string, string][] = [
   ["parseRequest", "retrievePlaces"],
+  ["parseRequest", "requestUserAdjustment"],
   ["retrievePlaces", "rankPlaces"],
   ["rankPlaces", "generateItinerary"],
   ["generateItinerary", "buildSchedule"],
@@ -62,6 +63,17 @@ function sides(a: Point, b: Point): [Side, Side] {
   return [dy > 0 ? "b" : "t", "r"];
 }
 
+/** 해석에서 조정 요청으로 바로 가는 선은 사이의 노드를 피해 그래프 바깥쪽으로 돌린다. */
+function detour(
+  source: string,
+  target: string,
+  positions: Record<string, Point>,
+): [Side, Side] | null {
+  if (source !== "parseRequest" || target !== "requestUserAdjustment")
+    return null;
+  return positions === narrow ? ["r", "r"] : ["l", "l"];
+}
+
 /** 기본 흐름에 실제 로그의 이동 기록을 겹친다. 예상에 없던 이동도 기록대로 추가한다. */
 export function buildEdges(
   logs: Log[],
@@ -82,7 +94,9 @@ export function buildEdges(
     .filter((key) => !known.has(key))
     .map((key) => key.split(">") as [string, string]);
   return [...flow, ...extra].map(([source, target]) => {
-    const [from, to] = sides(positions[source], positions[target]);
+    const [from, to] =
+      detour(source, target, positions) ??
+      sides(positions[source], positions[target]);
     const record = taken.get(`${source}>${target}`);
     return {
       source,
