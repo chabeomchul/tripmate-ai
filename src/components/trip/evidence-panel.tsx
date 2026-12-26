@@ -6,7 +6,7 @@ import { useTripStore } from "@/stores/trip-store";
 import { Badge } from "@/components/ui/badge";
 
 export function EvidencePanel({ trip }: { trip: Trip }) {
-  const mockSearch = useTripStore((s) => s.config?.mockSearch);
+  const embedding = useTripStore((s) => s.config?.embeddingProvider);
   const { hits } = trip.search;
   const queries = splitQueries(trip.search.query);
   const used = new Set(
@@ -28,7 +28,13 @@ export function EvidencePanel({ trip }: { trip: Trip }) {
           </li>
         ))}
       </ul>
-      {mockSearch && (
+      {embedding === "local" && (
+        <p className="mt-3 text-sm text-basalt">
+          유사도는 서버 PC의 로컬 임베딩 모델이 계산했습니다. 모델마다 값의
+          범위가 달라 대부분 0.7~0.9에 몰릴 수 있으니 순서를 함께 보세요.
+        </p>
+      )}
+      {embedding === "mock" && (
         <p className="mt-3 text-sm text-basalt">
           지금은 Mock 검색이라 유사도가 실제 임베딩 모델의 값이 아닙니다.
         </p>

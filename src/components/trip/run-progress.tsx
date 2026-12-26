@@ -8,6 +8,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { nodes } from "@/types";
+import { localWaitHint } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { durationLabel } from "@/components/lib/format";
 import { nodeInfo, nodeLabel, summarizeNodes } from "@/components/lib/workflow";
@@ -25,6 +26,9 @@ export function RunProgress() {
   const run = useTripStore((s) => s.run);
   const retry = useTripStore((s) => s.retry);
   const usesAi = useTripStore((s) => s.config && !s.config.mock);
+  const localSearch = useTripStore(
+    (s) => s.config?.embeddingProvider === "local",
+  );
   // 수정 요청의 진행과 오류는 채팅(좁은 화면에서는 하단 막대)이 맡는다.
   if (run.request?.path !== "travel/generate") return null;
   if (run.status !== "streaming" && run.status !== "error") return null;
@@ -32,6 +36,8 @@ export function RunProgress() {
   const states = summarizeNodes(run.logs);
   const failed = run.status === "error";
   const latest = run.logs.at(-1);
+  const searching =
+    latest?.nodeName === "retrievePlaces" && latest.status === "running";
   const steps = [
     ...nodes.filter((name) => !conditional.has(name) || states.has(name)),
     ...[...states.keys()].filter((name) => !nodes.includes(name)),
@@ -79,6 +85,9 @@ export function RunProgress() {
               </span>
             )}
           </p>
+          {localSearch && searching && !run.recovering && (
+            <p className="mt-1 text-[15px] text-basalt">{localWaitHint}</p>
+          )}
         </div>
       )}
       <ol className="mt-6 grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">

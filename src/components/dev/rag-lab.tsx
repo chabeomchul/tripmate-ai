@@ -3,6 +3,7 @@ import { Fragment, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, Search } from "lucide-react";
 import type { Category, Hit, SearchResult, Trip } from "@/types";
 import { errorMessage, postJson } from "@/hooks/api";
+import { localWaitHint } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { categoryLabels, durationLabel } from "@/components/lib/format";
 import { llmPlanned, withSession } from "@/components/lib/workflow";
@@ -21,7 +22,9 @@ type Source = "lab" | "trip";
 export function RagLab() {
   const trip = useTripStore((s) => s.trip);
   const configured = useTripStore((s) => s.config?.configured);
-  const mockSearch = useTripStore((s) => s.config?.mockSearch);
+  const embedding = useTripStore((s) => s.config?.embeddingProvider);
+  const mockSearch = embedding === "mock";
+  const local = embedding === "local";
   const loadConfig = useTripStore((s) => s.loadConfig);
   const [query, setQuery] = useState("비 오는 날 아이와 가기 좋은 실내 체험");
   const [topK, setTopK] = useState(10);
@@ -103,7 +106,7 @@ export function RagLab() {
           max={1}
           step={0.05}
           onChange={setThreshold}
-          hint="이 값보다 낮은 장소는 최종 결과에서 뺍니다"
+          hint={`이 값보다 낮은 장소는 최종 결과에서 뺍니다. 유사도 범위는 모델마다 다르니 결과의 숫자를 보고 정하세요.${local ? " 로컬 모델은 0.7~0.9에 몰릴 수 있습니다." : ""}`}
         />
         <Field id="lab-category" label="카테고리">
           <CategorySelect
@@ -131,6 +134,9 @@ export function RagLab() {
           {busy ? <LoaderCircle className="animate-spin" /> : <Search />}
           {busy ? "검색하는 중" : "검색 실행"}
         </Button>
+        <p role="status" className="text-sm text-basalt empty:hidden">
+          {busy && local && localWaitHint}
+        </p>
       </form>
 
       <div className="min-w-0 space-y-6">
@@ -138,6 +144,12 @@ export function RagLab() {
           <Notice tone="warning" title="검색은 Mock 임베딩을 씁니다">
             유사도는 정해진 규칙으로 계산한 값이라 실제 임베딩 모델의 검색
             품질과 다릅니다.
+          </Notice>
+        )}
+        {local && (
+          <Notice title="검색은 로컬 임베딩을 씁니다">
+            서버 PC의 모델이 유사도를 계산하므로 검색어와 장소 자료를 외부로
+            보내지 않고 키도 필요 없습니다.
           </Notice>
         )}
         <IndexButton />
@@ -174,7 +186,7 @@ export function RagLab() {
             elapsedMs={source === "lab" ? outcome?.elapsedMs : undefined}
             trip={trip}
             fromTrip={source === "trip"}
-            mockSearch={!!mockSearch}
+            mockSearch={mockSearch}
           />
         ) : (
           !error && (
@@ -348,7 +360,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-sm text-basalt">{label}</dt>
-      <dd className="font-bold tabular-nums">{value}</dd>
+      <dd className="font-bold wrap-anywhere tabular-nums">{value}</dd>
     </div>
   );
 }

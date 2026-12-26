@@ -250,6 +250,7 @@ test("Markdown: Mock 고지, 표 이스케이프, 제외 항목을 담는다", (
     mock: false,
     mockSearch: true,
     provider: "anthropic",
+    embeddingProvider: "mock",
     model: "claude-x",
     embedding: "Mock",
   };
@@ -385,21 +386,55 @@ test("AI 모드: 세 상태를 구분하고 새 필드가 없는 응답도 해�
     normalizeConfig({ ...old, provider: "anthropic", model: "claude-x" }),
   );
   assert.ok(real.title.includes("Claude") && real.detail.includes("claude-x"));
+  assert.ok(!real.title.includes("로컬"));
+});
+
+test("AI 모드: 로컬 임베딩을 Mock과 구분하고 예전 응답은 OpenAI로 채운다", () => {
+  const raw = {
+    mock: false,
+    mockSearch: false,
+    provider: "anthropic",
+    debug: true,
+    configured: true,
+    model: "claude-x",
+    embedding: "multilingual-e5-small",
+    history: [],
+  };
+  const local = describeMode(
+    normalizeConfig({ ...raw, embeddingProvider: "local" }),
+  );
+  assert.equal(local.title, "Claude로 일정 생성 · 검색은 로컬 임베딩");
+  assert.match(local.detail, /multilingual-e5-small.*외부로 보내지 않고 키도/);
+  assert.ok(!(local.title + local.detail).includes("Mock"));
+  const source = (patch: object) =>
+    normalizeConfig({ ...raw, ...patch }).embeddingProvider;
+  assert.equal(source({}), "openai");
+  assert.equal(source({ mockSearch: true }), "mock");
+  assert.equal(source({ mock: true, embeddingProvider: "local" }), "mock");
 });
 
 test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () => {
-  const guide = (provider: string, mockSearch: boolean) =>
-    setupGuide({ provider, mockSearch });
-  assert.ok(!guide("anthropic", true).includes("OPENAI"));
-  assert.match(guide("anthropic", false), /ANTHROPIC_API_KEY.*OPENAI_API_KEY/);
-  assert.ok(!guide("openai", false).includes("ANTHROPIC"));
+  const guide = (provider: string, embeddingProvider: string) =>
+    setupGuide({ provider, embeddingProvider });
+  for (const search of ["mock", "local"]) {
+    assert.ok(!guide("anthropic", search).includes("OPENAI"));
+    assert.match(guide("openai", search), /일정 생성에 OPENAI_API_KEY/);
+  }
+  const both = guide("anthropic", "openai");
+  assert.match(both, /ANTHROPIC_API_KEY.*OPENAI_API_KEY/);
+  assert.match(both, /EMBEDDING_PROVIDER=local.*ENABLE_MOCK_SEARCH=true/);
+  assert.match(guide("openai", "openai"), /EMBEDDING_PROVIDER=local/);
+  assert.ok(!guide("openai", "openai").includes("ANTHROPIC"));
   // 설정값이 틀렸으면 키가 아니라 그 변수를 고치라고 한다.
   const invalid = setupGuide({
     provider: "unknown",
-    mockSearch: false,
-    invalidSettings: ["LLM_PROVIDER", "ENABLE_MOCK_MODE"],
+    embeddingProvider: "unknown",
+    invalidSettings: ["LLM_PROVIDER", "EMBEDDING_PROVIDER", "ENABLE_MOCK_MODE"],
   });
-  assert.match(invalid, /LLM_PROVIDER.*ENABLE_MOCK_MODE/);
+  assert.match(
+    invalid,
+    /LLM_PROVIDER\(anthropic 또는 openai\), EMBEDDING_PROVIDER\(local 또는 openai\), ENABLE_MOCK_MODE\(true 또는 false\)/,
+  );
   assert.ok(!invalid.includes("API_KEY"));
 });
 

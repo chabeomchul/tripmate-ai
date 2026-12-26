@@ -65,7 +65,14 @@ export function DevConsole() {
                   (config.model && ` (${config.model})`)
             }
           />
-          <Meta label="임베딩 모델" value={config.embedding} />
+          <Meta
+            label="임베딩 모델"
+            value={
+              config.embeddingProvider === "local"
+                ? `로컬 (${config.embedding})`
+                : config.embedding
+            }
+          />
           <div>
             <dt className="text-basalt">실시간 연결</dt>
             <dd>
@@ -104,9 +111,9 @@ export function DevConsole() {
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-basalt">{label}</dt>
-      <dd className="font-semibold">{value}</dd>
+      <dd className="font-semibold wrap-anywhere">{value}</dd>
     </div>
   );
 }
