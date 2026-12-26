@@ -49,6 +49,8 @@ test("TC24 Mock은 명시적으로 켤 때만: 키가 없어도 자동 전환 �
     process.env = saved;
   });
   delete process.env.OPENAI_API_KEY;
+  delete process.env.LLM_PROVIDER;
+  delete process.env.ENABLE_MOCK_SEARCH;
   for (const value of [undefined, "", "TRUE", "1", "false"]) {
     if (value === undefined) delete process.env.ENABLE_MOCK_MODE;
     else process.env.ENABLE_MOCK_MODE = value;
@@ -60,11 +62,45 @@ test("TC24 Mock은 명시적으로 켤 때만: 키가 없어도 자동 전환 �
   assert.equal(config().model, "Mock");
 });
 
+test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  for (const name of Object.keys(process.env))
+    if (/^(OPENAI|ANTHROPIC)_|^LLM_PROVIDER$|^ENABLE_/.test(name))
+      delete process.env[name];
+  assert.equal(config().provider, "openai");
+  process.env.LLM_PROVIDER = "anthropic";
+  process.env.ENABLE_MOCK_SEARCH = "true";
+  assert.equal(config().configured, false, "Anthropic 키 없음");
+  assert.equal(config().mock, false);
+  process.env.ANTHROPIC_API_KEY = "test-only-not-a-real-key";
+  assert.deepEqual(config(), {
+    mock: false,
+    mockSearch: true,
+    provider: "anthropic",
+    debug: false,
+    configured: true,
+    model: "claude-opus-5-6",
+    embedding: "Mock",
+  });
+  process.env.ENABLE_MOCK_SEARCH = "false";
+  assert.equal(config().configured, false, "실제 검색에는 OpenAI 키 필요");
+  process.env.OPENAI_API_KEY = "test-only-not-a-real-key";
+  assert.equal(config().configured, true);
+  assert.equal(config().embedding, "text-embedding-3-small");
+  process.env.ENABLE_MOCK_MODE = "true";
+  assert.equal(config().provider, "mock");
+  assert.equal(config().mockSearch, true);
+});
+
 test("config는 API 키를 노출하지 않는다", (t) => {
   const saved = { ...process.env };
   t.after(() => {
     process.env = saved;
   });
   process.env.OPENAI_API_KEY = "test-only-not-a-real-key";
+  process.env.ANTHROPIC_API_KEY = "test-only-not-a-real-key";
   assert.ok(!JSON.stringify(config()).includes("test-only-not-a-real-key"));
 });

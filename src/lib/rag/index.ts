@@ -16,7 +16,7 @@ const shared = globalThis as typeof globalThis & { tripRag?: Map<string, RagInde
 const indexes = (shared.tripRag ??= new Map<string, RagIndex>());
 
 function current() {
-  const { mock, configured, embedding } = config();
+  const { mockSearch: mock, configured, embedding } = config();
   // 키가 없을 때 조용히 Mock으로 바꾸지 않는다. Mock은 명시적으로 켠 경우에만 사용한다.
   if (!configured) throw new Error("OPENAI_API_KEY가 설정되지 않았습니다.");
   let index = indexes.get(embedding);

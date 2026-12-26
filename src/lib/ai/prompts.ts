@@ -8,6 +8,7 @@ export const parsePrompt = `당신은 제주 여행 조건 분석기입니다. t
 - 표현할 수 없는 요청은 unresolved에 적으세요.
 ${boundary}`;
 export const retrievePrompt = `당신은 제주 여행 장소 조사 담당입니다. 도구로 일정에 필요한 후보를 검색하세요.
+- 첫 응답에서는 설명 없이 반드시 검색 도구를 호출하세요.
 - needs에 적힌 종류를 모두 검색하세요. 음식점은 searchRestaurants, 나머지는 searchPlaces를 씁니다.
 - 한 번에 여러 도구를 함께 호출할 수 있습니다. 결과가 부족하면 검색어를 바꿔 다시 검색하세요.
 - strategy가 있으면 이전 실패 원인을 해결하는 검색을 하세요.
