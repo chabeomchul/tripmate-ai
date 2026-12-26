@@ -207,3 +207,26 @@ test("설정이 없다는 응답이면 안내하고 생성 버튼을 막는다",
   ).toBeDisabled();
   await noHorizontalScroll(page);
 });
+
+test("틀린 설정값은 변수 이름을 안내한다", async ({ page }) => {
+  await page.route("**/api/config", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        mock: false,
+        configured: false,
+        provider: "unknown",
+        invalidSettings: ["LLM_PROVIDER"],
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByText("LLM_PROVIDER(anthropic 또는 openai)"),
+  ).toBeVisible();
+  await expect(
+    form(page).getByRole("button", { name: "일정 만들기" }),
+  ).toBeDisabled();
+});

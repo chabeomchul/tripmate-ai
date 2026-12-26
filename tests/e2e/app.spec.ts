@@ -93,6 +93,9 @@ test("장소 고정 후 채팅으로 둘째 날 실내 변경", async ({ page })
 test("불가능한 예산이면 사유를 표시한다", async ({ page }) => {
   const trip = await generate(page, 10000);
   expect(trip.isValid).toBe(false);
+  expect(trip.retryCount).toBe(0);
+  expect(trip.itinerary).toEqual([]);
+  await expect(page.getByText("만들어진 일정이 없습니다")).toBeVisible();
   await expect(
     page.getByText("아직 맞추지 못한 조건이 있습니다"),
   ).toBeVisible();

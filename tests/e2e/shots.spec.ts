@@ -46,4 +46,27 @@ test("홈·일정 결과·RAG·LangGraph 캡처", async ({ page }, info) => {
   await page.getByLabel("실행 기록").scrollIntoViewIfNeeded();
   await shot("graph");
   await shot("graph-full", page, true);
+
+  // 불가능한 예산: 빈 일정 결과와 해석에서 조정 요청으로 가는 선
+  await page.getByRole("link", { name: "TripMate" }).click();
+  await page.getByRole("textbox", { name: "총예산" }).fill("10000");
+  await page
+    .getByRole("form", { name: "여행 조건" })
+    .getByRole("button", { name: "일정 만들기" })
+    .click();
+  await expect(page.getByText("만들어진 일정이 없습니다")).toBeVisible();
+  await page.evaluate(() =>
+    document.getElementById("result-title")!.scrollIntoView(),
+  );
+  await shot("impossible-result");
+  await page.getByRole("link", { name: "개발자 모드" }).click();
+  await page.getByRole("tab", { name: "LangGraph 실행" }).click();
+  await expect(page.getByLabel("요청 해석 노드")).toBeVisible();
+  await page.locator(".react-flow").screenshot({
+    path: path.resolve(
+      info.config.rootDir,
+      "../../.work/shots",
+      `${info.project.name}-impossible-graph.png`,
+    ),
+  });
 });
