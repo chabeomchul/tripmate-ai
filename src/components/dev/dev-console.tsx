@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LoaderCircle } from "lucide-react";
+import { providerName } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { Button } from "@/components/ui/button";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
@@ -55,7 +56,14 @@ export function DevConsole() {
           </p>
         </div>
         <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <Meta label="생성 모델" value={config.model} />
+          <Meta
+            label="생성 모델"
+            value={
+              config.mock
+                ? "Mock"
+                : `${providerName(config.provider)} (${config.model})`
+            }
+          />
           <Meta label="임베딩 모델" value={config.embedding} />
           <div>
             <dt className="text-basalt">실시간 연결</dt>

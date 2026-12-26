@@ -9,7 +9,7 @@ type IndexResult = { cacheHits: number; embedded: number; model: string };
 
 export function IndexButton() {
   const configured = useTripStore((s) => s.config?.configured);
-  const mock = useTripStore((s) => s.config?.mock);
+  const mockSearch = useTripStore((s) => s.config?.mockSearch);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<IndexResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +38,8 @@ export function IndexButton() {
       </Button>
       <p role="status" className="text-sm text-basalt">
         {result &&
-          (mock
-            ? "인덱싱을 마쳤습니다. Mock 모드라 임베딩 API를 호출하지 않았습니다."
+          (mockSearch
+            ? "인덱싱을 마쳤습니다. 검색이 Mock이라 임베딩 API를 호출하지 않았습니다."
             : `인덱싱을 마쳤습니다. 캐시 재사용 ${result.cacheHits}건, 새 임베딩 ${result.embedded}건 (${result.model})`)}
         {error && <span className="text-danger">{error}</span>}
       </p>

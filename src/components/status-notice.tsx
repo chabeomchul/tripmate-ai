@@ -1,6 +1,8 @@
 "use client";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { describeMode, missingKeyGuide } from "@/components/lib/ai-mode";
+import { cn } from "@/components/lib/cn";
 import { Notice } from "@/components/ui/notice";
 import { useTripStore } from "@/stores/trip-store";
 
@@ -25,23 +27,27 @@ export function StatusNotice() {
         {error}
       </Notice>
     );
-  if (config?.mock)
-    return (
-      <p className="bg-tewak-soft px-4 py-2 text-center text-sm">
-        <strong>Mock 모드</strong>입니다. 실제 AI를 사용하지 않고 정해진
-        규칙으로 만든 결과를 보여 줍니다.
-      </p>
-    );
-  if (config && !config.configured)
+  if (!config) return null;
+  if (!config.configured)
     return (
       <Notice
         tone="warning"
         className="rounded-none sm:px-6"
         title="AI 연결 설정이 필요합니다"
       >
-        서버의 .env.local에 OPENAI_API_KEY를 넣거나 ENABLE_MOCK_MODE=true로 바꾼
-        뒤 서버를 다시 시작하세요.
+        {missingKeyGuide(config)} 키가 없어도 자동으로 Mock으로 바꾸지 않습니다.
       </Notice>
     );
-  return null;
+  const { kind, title, detail } = describeMode(config);
+  return (
+    <p
+      className={cn(
+        "px-4 py-2 text-center text-sm",
+        kind === "real" ? "bg-shallow" : "bg-tewak-soft",
+      )}
+    >
+      <strong className="mr-2">{title}</strong>
+      <span className="inline-block">{detail}</span>
+    </p>
+  );
 }

@@ -13,6 +13,7 @@ import { durationLabel } from "@/components/lib/format";
 import { nodeInfo, nodeLabel, summarizeNodes } from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { RunTimer, StepTimer } from "./run-timer";
 import { useTripStore } from "@/stores/trip-store";
 
 // 조건에 따라 지나가지 않는 노드는 실제로 실행됐을 때만 보여 준다.
@@ -22,6 +23,7 @@ const conditional = new Set(["reviseItinerary", "requestUserAdjustment"]);
 export function RunProgress() {
   const run = useTripStore((s) => s.run);
   const retry = useTripStore((s) => s.retry);
+  const usesAi = useTripStore((s) => s.config && !s.config.mock);
   if (run.status !== "streaming" && run.status !== "error") return null;
 
   const states = summarizeNodes(run.logs);
@@ -51,13 +53,26 @@ export function RunProgress() {
           {run.error}
         </Notice>
       ) : (
-        <div role="status">
-          <h2 className="text-xl font-bold">
-            {latest
-              ? (nodeInfo[latest.nodeName]?.friendly ?? latest.nodeName)
-              : "서버에 요청을 보냈어요"}
-          </h2>
-          {latest?.message && <p className="text-basalt">{latest.message}</p>}
+        <div>
+          <div role="status">
+            <h2 className="text-xl font-bold">
+              {latest
+                ? (nodeInfo[latest.nodeName]?.friendly ?? latest.nodeName)
+                : "서버에 요청을 보냈어요"}
+            </h2>
+            {latest?.message && <p className="text-basalt">{latest.message}</p>}
+          </div>
+          <p className="mt-2 text-[15px]">
+            <strong>
+              <RunTimer />
+            </strong>
+            {usesAi && (
+              <span className="ml-2 text-basalt">
+                실제 AI가 답하는 단계는 시간이 걸릴 수 있어요. 끝날 때까지 이
+                화면을 열어 두세요.
+              </span>
+            )}
+          </p>
         </div>
       )}
       <ol className="mt-6 grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,11 +94,13 @@ export function RunProgress() {
                 </span>
                 {state && (
                   <span className="block text-sm text-basalt tabular-nums">
-                    {stopped
-                      ? "중단됨"
-                      : status === "running"
-                        ? "진행 중"
-                        : durationLabel(state.totalMs)}
+                    {stopped ? (
+                      "중단됨"
+                    ) : status === "running" ? (
+                      <StepTimer />
+                    ) : (
+                      durationLabel(state.totalMs)
+                    )}
                     {state.executions > 1 && `, ${state.executions}번 실행`}
                     {state.retries > 0 && `, 재시도 ${state.retries}회`}
                   </span>

@@ -5,6 +5,7 @@ import { cn } from "@/components/lib/cn";
 import { nodeInfo } from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/field";
+import { RunTimer } from "./run-timer";
 import { useTripStore } from "@/stores/trip-store";
 
 const suggestions = [
@@ -63,6 +64,7 @@ export function ChatPanel({ onCompare }: { onCompare: () => void }) {
           <p className="flex items-center gap-2 text-sm text-basalt">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
             {(latest && nodeInfo[latest]?.friendly) || "서버에 요청을 보냈어요"}
+            <RunTimer />
           </p>
         )}
         {run.status === "error" && (

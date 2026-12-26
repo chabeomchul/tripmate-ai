@@ -1,10 +1,14 @@
 import type { Trip } from "@/types";
+import type { describeMode } from "./ai-mode";
 import { costRows, dateLabel, minutesLabel, peopleLabel, won } from "./format";
 
 // 표 안의 세로줄과 줄바꿈은 Markdown 표를 깨뜨린다.
 const cell = (text: string) => text.replaceAll("|", "\\|").replace(/\s+/g, " ");
 
-export function tripToMarkdown(trip: Trip, mock: boolean) {
+export function tripToMarkdown(
+  trip: Trip,
+  mode?: ReturnType<typeof describeMode>,
+) {
   const { preferences: p, budgetSummary: b } = trip;
   const lines = [
     `# 제주 여행 일정 (${p.startDate} ~ ${p.endDate})`,
@@ -17,8 +21,7 @@ export function tripToMarkdown(trip: Trip, mock: boolean) {
     `- 숙소: ${trip.hotel?.name ?? (p.hotelBooked ? `예약 완료 ${p.accommodation}`.trim() : "없음")}`,
     "",
   ];
-  if (mock)
-    lines.push("> Mock 모드 결과입니다. 실제 AI를 사용하지 않았습니다.", "");
+  if (mode) lines.push(`> ${mode.title}. ${mode.detail}`, "");
   if (!trip.isValid)
     lines.push(
       "## 확인이 필요한 조건",
