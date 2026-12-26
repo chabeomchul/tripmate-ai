@@ -36,13 +36,24 @@ export default defineConfig({
   ],
   webServer: external
     ? undefined
-    : {
-        // 개발 서버의 HMR 메시지가 콘솔 검사에 섞이지 않도록 빌드 결과를 실행한다.
-        command: "pnpm build && pnpm start -p 3100",
-        cwd: "../..",
-        url: baseURL,
-        timeout: 300_000,
-        reuseExistingServer: false,
-        env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "true" },
-      },
+    : [
+        {
+          // 개발 서버의 HMR 메시지가 콘솔 검사에 섞이지 않도록 빌드 결과를 실행한다.
+          command: "pnpm build && pnpm start -p 3100",
+          cwd: "../..",
+          url: baseURL,
+          timeout: 300_000,
+          reuseExistingServer: false,
+          env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "true" },
+        },
+        {
+          // 앞 서버의 빌드가 끝난 뒤 시작한다. 개발자 모드를 끈 확인용이다.
+          command: "pnpm start -p 3101",
+          cwd: "../..",
+          url: "http://localhost:3101",
+          timeout: 120_000,
+          reuseExistingServer: false,
+          env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "false" },
+        },
+      ],
 });

@@ -1,69 +1,15 @@
 // 화면 E2E: Mock 서버에서 시연 흐름을 사용자의 눈에 보이는 문구와 역할로 따라간다.
-import { test, expect, type Page } from "@playwright/test";
-import type { SearchResult, Trip } from "../../src/types";
-
-const consoleErrors: string[] = [];
-
-test.beforeEach(async ({ page, request }) => {
-  // 실제 API 서버에 실수로 과금 요청을 보내지 않는다.
-  const config = await (await request.get("/api/config")).json();
-  expect(config.mock, "ENABLE_MOCK_MODE=true 서버가 필요합니다").toBe(true);
-  expect(config.debug, "ENABLE_DEBUG_MODE=true 서버가 필요합니다").toBe(true);
-  consoleErrors.length = 0;
-  page.on("console", (m) => {
-    if (m.type() === "error") consoleErrors.push(m.text());
-  });
-  page.on("pageerror", (e) => consoleErrors.push(e.message));
-});
-
-test.afterEach(() => {
-  expect(consoleErrors, "콘솔 오류").toEqual([]);
-});
-
-async function noHorizontalScroll(page: Page) {
-  // 모바일은 내용이 넘치면 레이아웃 폭이 늘어나므로 설정한 화면 폭과 비교한다.
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(width, "가로 스크롤").toBeLessThanOrEqual(page.viewportSize()!.width);
-}
-
-const form = (page: Page) => page.getByRole("form", { name: "여행 조건" });
-
-/** 시연 조건: 성인 2, 어린이 1, 렌터카, 2박 3일(화면 기본 날짜), 자연경관·액티비티 */
-async function fillDemo(page: Page, budget: number) {
-  await page.goto("/");
-  const f = form(page);
-  // 설정을 불러온 뒤에야 기본 날짜가 채워지고 버튼이 켜진다.
-  await expect(f.getByRole("button", { name: "일정 만들기" })).toBeEnabled();
-  await expect(f.getByLabel("가는 날")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await f.getByRole("textbox", { name: "총예산" }).fill(String(budget));
-  await f.getByRole("button", { name: "어린이 늘리기" }).click();
-  await f.getByText("맛집 탐방", { exact: true }).click();
-  await f.getByText("액티비티", { exact: true }).click();
-}
-
-/** NDJSON 마지막 줄의 결과를 읽어 화면과 대조한다. */
-async function tripFrom(page: Page, path: string, action: () => Promise<void>) {
-  const pending = page.waitForResponse((r) => r.url().endsWith("/api/" + path));
-  await action();
-  const lines = (await (await pending).text()).trim().split("\n");
-  const last = JSON.parse(lines.at(-1)!) as { type: string; trip: Trip };
-  expect(last.type).toBe("result");
-  return last.trip;
-}
-
-async function generate(page: Page, budget = 800000) {
-  await fillDemo(page, budget);
-  const trip = await tripFrom(page, "travel/generate", () =>
-    form(page).getByRole("button", { name: "일정 만들기" }).click(),
-  );
-  await expect(
-    page.getByRole("heading", { name: "제주 3일 일정" }),
-  ).toBeVisible();
-  return trip;
-}
-
-const names = (t: Trip, day: number) =>
-  t.itinerary[day - 1].visits.map((v) => v.place.name);
+import type { SearchResult } from "../../src/types";
+import {
+  chatBox,
+  expect,
+  form,
+  generate,
+  names,
+  noHorizontalScroll,
+  test,
+  tripFrom,
+} from "./common";
 
 test("조건 입력 후 일정 생성", async ({ page }) => {
   await page.goto("/");
@@ -120,7 +66,7 @@ test("장소 고정 후 채팅으로 둘째 날 실내 변경", async ({ page })
   await expect(card.getByText("고정됨", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: /^삭제/ })).toBeDisabled();
 
-  const chat = page.getByRole("region", { name: "채팅으로 일정 바꾸기" });
+  const chat = chatBox(page);
   await chat
     .getByRole("textbox", { name: "바꾸고 싶은 점" })
     .fill("비 예보가 있어. 둘째 날 일정을 실내 위주로 바꿔줘");
