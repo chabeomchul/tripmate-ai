@@ -195,6 +195,7 @@ test("설정이 없다는 응답이면 안내하고 생성 버튼을 막는다",
         mock: false,
         mockSearch: false,
         provider: "openai",
+        embeddingProvider: "openai",
         configured: false,
       },
     });
