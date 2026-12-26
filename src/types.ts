@@ -204,6 +204,8 @@ export type Trip = {
   previousBudget?: Budget;
   validationErrors: string[];
   isValid: boolean;
+  /** 변경에 실패해 이전의 유효한 일정을 그대로 돌려준 경우 true */
+  restored: boolean;
   retryCount: number;
   executionLogs: Log[];
   finalResponse: string;

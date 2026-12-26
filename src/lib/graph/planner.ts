@@ -159,7 +159,7 @@ export function planLocally(input: PlanInput): {
       place.indoor ? "실내" : "",
       ...place.tags.slice(0, 2),
     ].filter(Boolean);
-    return `${place.region} ${facts.join("·")} 조건으로 검색된 장소`;
+    return `${place.region} ${[...new Set(facts)].join("·")} 조건으로 검색된 장소`;
   }
   /** 가능한 모든 자리 중 최선에 넣는다. at이 있으면 그 자리만 사용한다. */
   function insertBest(

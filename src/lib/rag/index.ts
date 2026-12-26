@@ -6,7 +6,7 @@ import { config } from "@/lib/config";
 import { RagIndex } from "./indexer";
 import { MockEmbeddings } from "./mock";
 import { places } from "./places";
-import { expand, quotas, score, select } from "./rank";
+import { expand, mentions, quotas, score, select } from "./rank";
 import { ScoredRetriever, type Filter } from "./store";
 
 export { places };
@@ -91,6 +91,8 @@ export async function search(opts: SearchOptions): Promise<SearchResult> {
       opts.category ? Math.max(quotas[category], topK) : quotas[category] * scale,
       (doc) => doc.metadata.place.category === category && allowed(doc),
     );
+  // 후보 컷은 유사도만 보므로, 질문에 태그가 적힌 장소는 재정렬 단계까지 따로 올린다.
+  await retrieve(places.length, (doc) => mentions(doc.metadata.place, opts.query) > 0 && allowed(doc));
   // 필터 때문에 후보가 모자라면 카테고리 제한 없이 보충한다.
   if (found.size < topK) await retrieve(topK, allowed);
 
