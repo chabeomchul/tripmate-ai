@@ -25,10 +25,21 @@ test("홈·일정 결과·RAG·LangGraph 캡처", async ({ page }, info) => {
     .getByRole("heading", { name: "제주 3일 일정" })
     .scrollIntoViewIfNeeded();
   await page.evaluate(() =>
-    document.getElementById("result-title")!.scrollIntoView(),
+    document
+      .getElementById("result-title")!
+      .scrollIntoView({ behavior: "instant" }),
   );
   await shot("result");
   await shot("result-full", page, true);
+  await page.getByRole("tab", { name: "2일차" }).click();
+  await page
+    .getByRole("tabpanel", { name: "2일차" })
+    .getByText(/^여유 시간 /)
+    .last()
+    .evaluate((e) =>
+      e.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+  await shot("spare");
 
   await page.getByRole("link", { name: "개발자 모드" }).click();
   await page.getByRole("tab", { name: "RAG 검색 실험실" }).click();
@@ -56,7 +67,9 @@ test("홈·일정 결과·RAG·LangGraph 캡처", async ({ page }, info) => {
     .click();
   await expect(page.getByText("만들어진 일정이 없습니다")).toBeVisible();
   await page.evaluate(() =>
-    document.getElementById("result-title")!.scrollIntoView(),
+    document
+      .getElementById("result-title")!
+      .scrollIntoView({ behavior: "instant" }),
   );
   await shot("impossible-result");
   await page.getByRole("link", { name: "개발자 모드" }).click();

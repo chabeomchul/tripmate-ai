@@ -234,3 +234,28 @@ test("노드를 Tab과 Enter로 고르고, 노드는 겹치거나 잘리지 않�
   expect(chosen, "Tab으로 도달한 노드").toHaveLength(2);
   await noHorizontalScroll(page);
 });
+
+test("그래프 확대 버튼이 노드를 가리지 않는다", async ({ page }, info) => {
+  // 알려진 화면 결함: 모바일에서는 버튼 묶음이 "일정 완성" 노드 위에 놓인다.
+  test.fail(info.project.name === "mobile");
+  await generate(page);
+  await openGraph(page);
+  await expect(node(page, "일정 완성")).toBeVisible();
+  const covered = await page.locator(".react-flow").evaluate((flow) => {
+    const c = flow
+      .querySelector(".react-flow__controls")!
+      .getBoundingClientRect();
+    return [...flow.querySelectorAll(".react-flow__node")]
+      .filter((n) => {
+        const b = n.getBoundingClientRect();
+        return (
+          c.left < b.right &&
+          c.right > b.left &&
+          c.top < b.bottom &&
+          c.bottom > b.top
+        );
+      })
+      .map((n) => n.getAttribute("data-id"));
+  });
+  expect(covered, "확대 버튼에 가린 노드").toEqual([]);
+});
