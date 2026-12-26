@@ -1,8 +1,37 @@
-// 선택 실행 E2E. 먼저 ENABLE_MOCK_MODE=true 로 서버를 띄운 뒤 실행한다.
+// 화면 E2E 설정. 기본은 Mock 운영 서버를 직접 띄우고 테스트가 끝나면 내린다.
+// 이미 띄운 서버를 쓰려면 E2E_BASE_URL을 지정한다.
 import { defineConfig } from "@playwright/test";
+
+const external = process.env.E2E_BASE_URL;
+const baseURL = external || "http://localhost:3100";
 
 export default defineConfig({
   testDir: ".",
   outputDir: "../../test-results",
-  use: { baseURL: process.env.E2E_BASE_URL || "http://localhost:3000" },
+  workers: 1,
+  timeout: 120_000,
+  expect: { timeout: 30_000 },
+  use: { baseURL, locale: "ko-KR", trace: "retain-on-failure" },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
+    {
+      name: "mobile",
+      use: {
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+  ],
+  webServer: external
+    ? undefined
+    : {
+        // 개발 서버의 HMR 메시지가 콘솔 검사에 섞이지 않도록 빌드 결과를 실행한다.
+        command: "pnpm build && pnpm start -p 3100",
+        cwd: "../..",
+        url: baseURL,
+        timeout: 300_000,
+        reuseExistingServer: false,
+        env: { ENABLE_MOCK_MODE: "true", ENABLE_DEBUG_MODE: "true" },
+      },
 });
