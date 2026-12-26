@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import "./temp-data";
 import { categories, defaults, type Category, type Place, type Trip } from "@/types";
 
 const home = process.cwd();
@@ -55,17 +56,29 @@ test("Mock 일정은 휴무일을 피하고, 후보는 300곳에서도 제한된
   const { places } = await import("@/lib/rag");
   assert.equal(places.length, 300);
   const { describe } = await import("@/lib/tools");
-  for (const notes of ["", "흑돼지 맛집 추가"]) {
-    const t = await run(notes);
-    assert.ok(t.isValid, t.finalResponse);
-    const saturday = t.itinerary.find((d) => d.date === "2027-01-16")!;
-    assert.ok(saturday.visits.length >= 3);
-    assert.ok(saturday.visits.every((v) => !v.place.closedWeekdays));
-    const groups = new Map<string, number>();
-    for (const p of t.context) groups.set(p.category + p.indoor, (groups.get(p.category + p.indoor) ?? 0) + 1);
-    // 소재로 요청한 종류는 일반 후보 12곳에 소재 후보 12곳까지 더해질 수 있다.
-    assert.ok([...groups.values()].every((n) => n <= 24), JSON.stringify([...groups]));
-    const size = JSON.stringify(t.context.map((p) => describe(p, t.preferences))).length;
-    assert.ok(t.context.length <= 84 && size < 20000, `${t.context.length}곳 ${size}자`);
-  }
+  const t = await run("");
+  assert.ok(t.isValid, t.finalResponse);
+  const saturday = t.itinerary.find((d) => d.date === "2027-01-16")!;
+  assert.ok(saturday.visits.length >= 3);
+  assert.ok(saturday.visits.every((v) => !v.place.closedWeekdays));
+  const groups = new Map<string, number>();
+  for (const p of t.context) groups.set(p.category + p.indoor, (groups.get(p.category + p.indoor) ?? 0) + 1);
+  assert.ok([...groups.values()].every((n) => n <= 12), JSON.stringify([...groups]));
+  const size = JSON.stringify(t.context.map((p) => describe(p, t.preferences))).length;
+  assert.ok(t.context.length <= 84 && size < 20000, `${t.context.length}곳 ${size}자`);
+});
+
+test("흔한 소재를 요청해도 후보는 소재 몫만큼만 늘고, 쉬는 곳은 절반을 넘지 않는다", async () => {
+  const { rankPlaces } = await import("@/lib/graph/nodes");
+  const { noConstraints } = await import("@/lib/graph/state");
+  const food = fake.filter((p) => p.category === "restaurant");
+  const state = {
+    needsPlanning: true, locks: [], strategy: null, draft: [], hotel: null, context: [], replacements: [],
+    preferences: { ...defaults, startDate: "2027-01-15", endDate: "2027-01-17" },
+    constraints: { ...noConstraints, wanted: [{ category: "restaurant", day: null, keyword: "흑돼지", count: 1 }] },
+    search: { hits: food.map((place) => ({ place, score: 1, similarity: 1, text: "" })) },
+  } as unknown as Parameters<typeof rankPlaces>[0];
+  const context = (await rankPlaces(state)).update.context!;
+  assert.ok(context.length >= 12 && context.length <= 24, String(context.length));
+  assert.ok(context.filter((p) => p.closedWeekdays).length <= context.length / 2);
 });

@@ -205,14 +205,20 @@ test("실행 없이 세션만 이어 써도 24시간 뒤 변경할 수 있다", 
   const change = { threadId: trip.threadId, action: "chat", message: "하루 4곳까지만" };
   const lines = await ndjson(await post("chat", change, cookie));
   assert.equal(lines.at(-1)!.type, "result", JSON.stringify(lines.at(-1)));
-  // 세션이 만료되면 대화 저장소도 함께 지운다.
+  // 오래 쉬어 메모리에서 내려가도 저장된 일정은 이어진다.
   t.mock.timers.tick(25 * hour);
-  assert.equal((await post("chat", change, cookie)).status, 401);
+  const later = await ndjson(await post("chat", change, cookie));
+  assert.equal(later.at(-1)!.type, "result", JSON.stringify(later.at(-1)));
+});
+
+test("저장된 상태가 없는 여행은 바꾸지 않고 다시 생성하도록 안내한다", async () => {
+  process.env.ENABLE_MOCK_MODE = "true";
+  const threadId = crypto.randomUUID();
   await assert.rejects(
     runTrip({
-      input: { ...change, action: "chat" },
-      sessionId: cookie.split("=")[1],
-      threadId: trip.threadId,
+      input: { threadId, action: "chat", message: "하루 4곳까지만" },
+      sessionId: "none",
+      threadId,
       runId: crypto.randomUUID(),
       emit: () => {},
     }),

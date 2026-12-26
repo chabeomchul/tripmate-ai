@@ -22,11 +22,12 @@ pnpm.cmd build; pnpm.cmd start
 
 ## 실행 모드
 
-| 모드 | 일정 생성·채팅 | 장소 검색 | 필요한 키 | 비용 |
-| --- | --- | --- | --- | --- |
-| 전체 Mock | 정해진 규칙 | Mock 임베딩 | 없음 | 없음 |
-| 실제 LLM + Mock 검색 | Claude 또는 OpenAI | Mock 임베딩 | 고른 LLM의 키 | LLM |
-| 전체 실제 | Claude 또는 OpenAI | OpenAI 임베딩 | 고른 LLM의 키 + `OPENAI_API_KEY` | LLM + 임베딩 |
+| 모드                   | 일정 생성·채팅     | 장소 검색                      | 필요한 키                        | 비용         |
+| ---------------------- | ------------------ | ------------------------------ | -------------------------------- | ------------ |
+| 전체 Mock              | 정해진 규칙        | Mock 임베딩                    | 없음                             | 없음         |
+| 실제 LLM + Mock 검색   | Claude 또는 OpenAI | Mock 임베딩                    | 고른 LLM의 키                    | LLM          |
+| 실제 LLM + 로컬 임베딩 | Claude 또는 OpenAI | 내 PC에서 실행하는 임베딩 모델 | 고른 LLM의 키                    | LLM          |
+| 전체 OpenAI·Claude API | Claude 또는 OpenAI | OpenAI 임베딩                  | 고른 LLM의 키 + `OPENAI_API_KEY` | LLM + 임베딩 |
 
 **전체 Mock**: 키 없이 시연할 때 씁니다. 결과는 실제 LLM 품질을 보여 주지 않습니다.
 
@@ -43,7 +44,20 @@ ENABLE_MOCK_MODE=false
 ENABLE_MOCK_SEARCH=true
 ```
 
-**전체 실제**: 위 설정에서 `ENABLE_MOCK_SEARCH=false`로 바꾸고 `OPENAI_API_KEY`를 추가합니다. Anthropic은 임베딩 API를 제공하지 않아 검색 임베딩은 항상 OpenAI를 씁니다. LLM도 OpenAI로 쓰려면 `LLM_PROVIDER=openai`로 바꾸며, 이때는 `OPENAI_API_KEY`만 있으면 됩니다.
+**Claude + 로컬 임베딩**: OpenAI 키 없이 실제 벡터 검색을 합니다. 임베딩 모델은 서버 PC에서 실행하며 장소와 질문은 밖으로 보내지 않습니다.
+
+```dotenv
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=발급받은_키
+ENABLE_MOCK_MODE=false
+ENABLE_MOCK_SEARCH=false
+EMBEDDING_PROVIDER=local
+ENABLE_DEBUG_MODE=true
+```
+
+처음에는 **개발자 모드의 "데이터 인덱싱"을 먼저 누르세요.** 모델 파일(약 135MB)을 huggingface.co에서 `.cache/models`로 내려받고 장소 100건을 색인합니다. 건너뛰면 내려받기가 첫 일정 생성 중에 일어나 실행 제한 5분에 포함됩니다. 한 번 받은 뒤에는 인터넷 없이 불러옵니다. 내려받기에 실패하면 원인을 알려 주며 다시 누르면 재시도합니다. Mock으로 바꾸지는 않습니다.
+
+**OpenAI 임베딩**: `EMBEDDING_PROVIDER=openai`(기본값)로 두고 `OPENAI_API_KEY`를 추가합니다. Anthropic은 임베딩 API를 제공하지 않습니다. LLM도 OpenAI로 쓰려면 `LLM_PROVIDER=openai`로 바꿉니다.
 
 - 키가 없다고 Mock으로 자동 전환되지 않습니다. 필요한 키가 빠지면 요청은 503으로 거절되고, 빠진 키를 알려 줍니다.
 - `LLM_PROVIDER`는 `anthropic`이나 `openai`, Mock 설정은 `true`나 `false`만 쓸 수 있습니다. 대소문자와 앞뒤 공백은 무시하고, 비우면 기본값을 씁니다. 다른 값이면 LLM을 호출하지 않고 503으로 어떤 변수가 잘못됐는지 알려 줍니다.
@@ -51,29 +65,32 @@ ENABLE_MOCK_SEARCH=true
 
 ## 환경 변수
 
-| 이름 | 기본값 | 설명 |
-| --- | --- | --- |
-| `LLM_PROVIDER` | `openai` | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai` |
-| `ANTHROPIC_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다. |
-| `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude 공통 모델 |
-| `ANTHROPIC_PARSE_MODEL` | `ANTHROPIC_MODEL` | 요청 해석 |
-| `ANTHROPIC_PLANNER_MODEL` | `ANTHROPIC_MODEL` | 장소 검색 도구 호출, 일정 생성 |
-| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL` | 일정 재조정 |
-| `ANTHROPIC_CHAT_MODEL` | `ANTHROPIC_MODEL` | 대화 변경 해석 |
-| `OPENAI_API_KEY` | 없음 | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다. |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI 공통 모델 |
-| `OPENAI_PARSE_MODEL` | `OPENAI_MODEL` | 요청 해석 |
-| `OPENAI_PLANNER_MODEL` | `OPENAI_MODEL` | 장소 검색 도구 호출, 일정 생성 |
-| `OPENAI_REVISION_MODEL` | `OPENAI_MODEL` | 일정 재조정 |
-| `OPENAI_CHAT_MODEL` | `OPENAI_MODEL` | 대화 변경 해석 |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 실제 검색의 임베딩 |
-| `RAG_TOP_K` | `20` | 검색 후보 수 |
-| `MAX_RETRY_COUNT` | `2` | 재조정 한도 |
-| `ENABLE_DEBUG_MODE` | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그 |
-| `ENABLE_MOCK_MODE` | `false` | `true`이면 LLM과 검색을 모두 Mock으로 실행 |
-| `ENABLE_MOCK_SEARCH` | `false` | `true`이면 검색 임베딩만 Mock으로 실행 |
-| `PLACE_DATA` | `sample` | 장소 자료: `sample`(교육용 예시 100곳) 또는 `tour`(TourAPI에서 받은 실제 장소) |
-| `TOUR_API_KEY` | 없음 | `pnpm places:update`에서만 씁니다. 앱 실행에는 필요 없습니다. |
+| 이름                       | 기본값                            | 설명                                                                               |
+| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
+| `LLM_PROVIDER`             | `openai`                          | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai`                               |
+| `ANTHROPIC_API_KEY`        | 없음                              | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다.                               |
+| `ANTHROPIC_MODEL`          | `claude-opus-5-6`                 | Claude 공통 모델                                                                   |
+| `ANTHROPIC_PARSE_MODEL`    | `ANTHROPIC_MODEL`                 | 요청 해석                                                                          |
+| `ANTHROPIC_PLANNER_MODEL`  | `ANTHROPIC_MODEL`                 | 장소 검색 도구 호출, 일정 생성                                                     |
+| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL`                 | 일정 재조정                                                                        |
+| `ANTHROPIC_CHAT_MODEL`     | `ANTHROPIC_MODEL`                 | 대화 변경 해석                                                                     |
+| `OPENAI_API_KEY`           | 없음                              | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다.               |
+| `OPENAI_MODEL`             | `gpt-4.1-mini`                    | OpenAI 공통 모델                                                                   |
+| `OPENAI_PARSE_MODEL`       | `OPENAI_MODEL`                    | 요청 해석                                                                          |
+| `OPENAI_PLANNER_MODEL`     | `OPENAI_MODEL`                    | 장소 검색 도구 호출, 일정 생성                                                     |
+| `OPENAI_REVISION_MODEL`    | `OPENAI_MODEL`                    | 일정 재조정                                                                        |
+| `OPENAI_CHAT_MODEL`        | `OPENAI_MODEL`                    | 대화 변경 해석                                                                     |
+| `EMBEDDING_PROVIDER`       | `openai`                          | 실제 검색의 임베딩: `local` 또는 `openai`. `ENABLE_MOCK_SEARCH=true`가 우선합니다. |
+| `LOCAL_EMBEDDING_MODEL`    | `Xenova/multilingual-e5-small`    | `local`에서 쓸 모델                                                                |
+| `OPENAI_EMBEDDING_MODEL`   | `text-embedding-3-small`          | `openai`에서 쓸 임베딩 모델                                                        |
+| `RAG_TOP_K`                | `20`                              | 검색 후보 수                                                                       |
+| `MAX_RETRY_COUNT`          | `2`                               | 재조정 한도                                                                        |
+| `ENABLE_DEBUG_MODE`        | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그                                                             |
+| `ENABLE_MOCK_MODE`         | `false`                           | `true`이면 LLM과 검색을 모두 Mock으로 실행                                         |
+| `ENABLE_MOCK_SEARCH`       | `false`                           | `true`이면 검색 임베딩만 Mock으로 실행                                             |
+| `TRIP_DATA_DIR`            | `.data`                           | 만든 일정을 저장할 폴더                                                            |
+| `PLACE_DATA`               | `sample`                          | 장소 자료: `sample`(예시 100곳) 또는 `tour`(TourAPI에서 받은 실제 장소)            |
+| `TOUR_API_KEY`             | 없음                              | `pnpm places:update`에서만 씁니다. 앱 실행에는 필요 없습니다.                      |
 
 역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
@@ -106,11 +123,12 @@ ENABLE_MOCK_SEARCH=true
 
 ## API와 세션 흐름
 
-1. `GET /api/config`: 설정과 실행 이력을 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict)가 발급됩니다.
+1. `GET /api/config`: 설정, 실행 이력(`history`), 저장 문제 안내(`storageWarnings`)를 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict, 1년)가 발급됩니다.
 2. `POST /api/travel/generate`: 여행 조건을 보냅니다. 응답은 NDJSON 스트림입니다.
 3. `POST /api/travel/revise` 또는 `POST /api/chat`: `{ threadId, action, message, placeId? }`. `action`은 `chat | lock | unlock | delete | replace`입니다.
 4. `GET /api/travel/:threadId`, `GET /api/workflow/:runId`: 같은 세션에서만 조회됩니다(`workflow`는 debug 전용).
-5. debug 전용: `GET /api/knowledge`, `POST /api/knowledge/index`, `POST /api/search`.
+5. `DELETE /api/travel/:threadId`: 일정 하나를 이력까지 지웁니다. 성공하면 `{ "ok": true }`입니다.
+6. debug 전용: `GET /api/knowledge`, `POST /api/knowledge/index`, `POST /api/search`.
 
 NDJSON은 한 줄에 JSON 하나입니다.
 
@@ -121,18 +139,28 @@ NDJSON은 한 줄에 JSON 하나입니다.
 
 실패하면 마지막 줄이 `{"type":"error","error":"..."}`입니다. HTTP 200이어도 마지막 줄의 `type`을 확인해야 합니다.
 
-| 상태 | 의미 |
-| --- | --- |
-| 400 | 입력 검증 실패 |
-| 401 | 세션 없음·만료 |
-| 403 | 다른 Origin, 또는 debug 꺼짐 |
-| 404 | 경로 없음, 해당 세션의 여행 아님 |
-| 409 | 같은 세션의 요청이 진행 중 |
-| 429 | 서버 전체에서 일정 3개를 이미 실행 중 |
-| 502 | 검색·인덱싱 중 API 오류 |
-| 503 | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
+| 상태 | 의미                                                          |
+| ---- | ------------------------------------------------------------- |
+| 400  | 입력 검증 실패                                                |
+| 401  | 세션 없음·만료                                                |
+| 403  | 다른 Origin, 또는 debug 꺼짐                                  |
+| 404  | 경로 없음, 해당 세션의 여행 아님                              |
+| 409  | 같은 세션의 요청이 진행 중                                    |
+| 429  | 서버 전체에서 일정 3개를 이미 실행 중                         |
+| 500  | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음          |
+| 502  | 검색·인덱싱 중 API 오류                                       |
+| 503  | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
 
-세션과 이력은 서버 메모리에만 있습니다. 서버를 재시작하면 사라지고, 여러 인스턴스 배포는 지원하지 않습니다.
+### 일정 저장
+
+일정은 `.data/trips` 아래에 하나당 파일 하나로 저장되어 서버를 껐다 켜도 남고, 대화로 이어서 바꿀 수 있습니다. git에는 올라가지 않습니다.
+
+- 어느 일정이 내 것인지는 브라우저 쿠키로 정합니다. 쿠키를 지우거나 다른 브라우저로 열면 파일이 있어도 목록에 나오지 않습니다.
+- 일정은 자동으로 지우지 않습니다. 일정마다 최근 실행 3건만 로그와 검색 원본을 남기고, 그 이전 실행은 일정과 비용만 남깁니다.
+- 파일에는 여행 조건과 메모가 암호화 없이 들어 있습니다. API 키와 쿠키 값은 넣지 않습니다.
+- 저장하지 못하면 결과와 함께 이유를 알립니다. 서버를 끄기 전에 문제를 해결하고 새로고침하면 다시 저장합니다.
+- 깨진 파일은 지우지 않고 위치를 알리며, 나머지 일정은 그대로 쓸 수 있습니다.
+- 백업하려면 서버를 끄고 `.data` 폴더를 복사하세요. 여러 서버가 같은 폴더를 함께 쓰는 것은 지원하지 않습니다.
 
 ## 테스트
 

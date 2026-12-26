@@ -2,4 +2,7 @@ allowBuilds:
   sharp: true
   esbuild: true
   unrs-resolver: true
+  # 로컬 임베딩 의존성. Windows/CPU 실행 파일은 패키지에 포함돼 있어 설치 스크립트가 필요 없다.
+  onnxruntime-node: false
+  protobufjs: false
 minimumReleaseAge: 0

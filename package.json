@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack -H localhost",
     "build": "next build --webpack",
-    "start": "next start",
+    "start": "next start -H localhost",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "places:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-places.ts",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^6.0.0",
+    "@huggingface/transformers": "4.3.2",
     "@langchain/anthropic": "^1.6.12",
     "@langchain/core": "^1.5.7",
     "@langchain/langgraph": "^1.8.2",

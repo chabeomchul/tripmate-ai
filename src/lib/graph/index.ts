@@ -1,9 +1,10 @@
 import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
-import type { Log, RequestInput, Trip } from "@/types";
+import type { Log, Place, RequestInput, Trip } from "@/types";
 import { assertValidSettings, PublicError } from "@/lib/ai/models";
+import { places } from "@/lib/rag";
 import { closeRun, observed, openRun, type Route } from "./logging";
 import * as work from "./nodes";
-import { maxRetries, TripState, type State } from "./state";
+import { maxRetries, TripState, type Committed, type State } from "./state";
 
 function afterValidation(state: State): Route {
   const { isValid, retryCount } = state;
@@ -34,18 +35,22 @@ const to =
   (): Route => ({ nextNode, reason });
 
 // 개발 서버가 모듈을 다시 읽어도 대화가 끊기지 않도록 저장소를 전역에 하나만 둔다.
-const shared = globalThis as typeof globalThis & {
-  tripMemory?: { saver: MemorySaver; threads: Map<string, Set<string>> };
-};
-const checkpoints = (shared.tripMemory ??= {
-  saver: new MemorySaver(),
-  threads: new Map(),
-});
-/** 세션이 만료될 때 대화도 함께 지운다. 따로 만료하면 화면에 있는 여행을 바꿀 수 없게 된다. */
-export async function forgetSession(sessionId: string) {
-  const threads = checkpoints.threads.get(sessionId) ?? [];
-  checkpoints.threads.delete(sessionId);
-  for (const thread of threads) await checkpoints.saver.deleteThread(thread);
+const shared = globalThis as typeof globalThis & { tripSaver?: MemorySaver };
+const saver = (shared.tripSaver ??= new MemorySaver());
+// 세션까지 키에 포함해 다른 사용자가 같은 threadId를 알아도 상태를 공유하지 않는다.
+const threadKey = (sessionId: string, threadId: string) =>
+  `${sessionId}:${threadId}`;
+/**
+ * 실행이 끝난 대화의 확정 상태를 꺼내고 메모리에서 지운다.
+ * 이어서 바꿀 때는 이 값을 runTrip의 committed로 돌려준다.
+ */
+export async function takeCommitted(sessionId: string, threadId: string) {
+  const thread = threadKey(sessionId, threadId);
+  const { values } = await graph.getState({
+    configurable: { thread_id: thread },
+  });
+  await saver.deleteThread(thread);
+  return (values as Partial<State>).committed ?? null;
 }
 
 export const graph = new StateGraph(TripState)
@@ -153,10 +158,24 @@ export const graph = new StateGraph(TripState)
   .addEdge("reviseItinerary", "retrievePlaces")
   .addEdge("finalizeItinerary", END)
   .addEdge("requestUserAdjustment", END)
-  .compile({ checkpointer: checkpoints.saver });
+  .compile({ checkpointer: saver });
+
+/** 장소 자료가 바뀌어 더는 확인할 수 없는 곳을 알린다. 저장된 정보로 계산은 계속한다. */
+function missingPlaces({ itinerary, hotel }: Committed) {
+  const names = [
+    ...itinerary.flatMap((d) => d.visits.map((v) => v.place)),
+    hotel,
+  ]
+    .filter((p): p is Place => !!p && !places.some((now) => now.id === p.id))
+    .map((p) => p.name);
+  return names.length
+    ? `지금 장소 자료에 없는 곳: ${names.join(", ")}. 저장된 정보로 계산했으니 운영 여부와 요금을 확인하거나 다른 곳으로 바꾸세요.`
+    : "";
+}
 
 /**
  * 요청 하나를 그래프로 실행한다. 노드가 실패하면 오류를 그대로 던진다.
+ * committed를 주면 메모리의 대화 대신 그 상태에서 이어 간다.
  * signal이 중단되면 진행 중인 LLM 호출까지 멈추고 signal의 reason을 던진다.
  */
 export async function runTrip({
@@ -166,6 +185,7 @@ export async function runTrip({
   runId,
   emit,
   signal,
+  committed,
 }: {
   input: RequestInput;
   sessionId: string;
@@ -173,25 +193,23 @@ export async function runTrip({
   runId: string;
   emit: (log: Log) => void;
   signal?: AbortSignal;
+  committed?: Committed;
 }): Promise<Trip> {
   assertValidSettings();
-  // 세션까지 키에 포함해 다른 사용자가 같은 threadId를 알아도 상태를 공유하지 않는다.
-  const thread = `${sessionId}:${threadId}`;
-  const threads = checkpoints.threads.get(sessionId) ?? new Set();
-  checkpoints.threads.set(sessionId, threads.add(thread));
+  const thread = threadKey(sessionId, threadId);
   const logs: Log[] = [];
   openRun({ runId, emit, logs });
   try {
     const config = { configurable: { thread_id: thread, run_key: runId } };
     const saved = await graph.getState(config);
     const before =
-      "threadId" in input ? (saved.values as State).committed : null;
+      "threadId" in input
+        ? (committed ?? (saved.values as State).committed)
+        : null;
     if ("threadId" in input && !before)
-      throw new PublicError(
-        "저장된 여행이 만료되었습니다. 여행을 다시 생성하세요.",
-      );
+      throw new PublicError("저장된 여행이 없습니다. 여행을 다시 생성하세요.");
     const state = (await graph.invoke(
-      { input },
+      before ? { input, committed: before } : { input },
       {
         ...config,
         recursionLimit: 15 + maxRetries() * 7,
@@ -220,7 +238,9 @@ export async function runTrip({
       restored: !state.isValid && !!before?.isValid,
       retryCount: state.retryCount,
       executionLogs: logs,
-      finalResponse: state.finalResponse,
+      finalResponse: [state.finalResponse, before && missingPlaces(result)]
+        .filter(Boolean)
+        .join("\n"),
     };
   } catch (error) {
     if (!signal?.aborted) throw error;

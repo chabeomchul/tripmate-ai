@@ -36,6 +36,8 @@ const server = {
   post: (() => new Response()) as (
     path: string,
   ) => Response | Promise<Response>,
+  /** 삭제 요청의 응답. 기본은 실제로 지운다. */
+  remove: null as null | ((threadId: string) => Response | Promise<Response>),
   get: null as null | ((path: string) => Promise<Response> | null),
 };
 const save = (trip: Trip) => {
@@ -55,6 +57,10 @@ const afterChecks = (n: number, action: () => void) => {
   server.onConfig = () => {
     if (++count === n) action();
   };
+};
+const erase = (threadId: string) => {
+  server.trips.delete(threadId);
+  server.history = server.history.filter((h) => h.threadId !== threadId);
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -80,6 +86,7 @@ beforeEach(() => {
     onConfig: () => {},
     trips: new Map(),
     posts: [],
+    remove: null,
     get: null,
   });
   save(makeTrip("t1", "r0"));
@@ -105,6 +112,12 @@ beforeEach(() => {
     if (init?.method === "POST") {
       server.posts.push(path);
       return server.post(path);
+    }
+    if (init?.method === "DELETE") {
+      const threadId = path.replace("travel/", "");
+      if (server.remove) return server.remove(threadId);
+      erase(threadId);
+      return json({ ok: true });
     }
     const custom = server.get?.(path);
     if (custom) return custom;
@@ -364,4 +377,96 @@ test("한도를 넘긴 채 깨어나도 그사이 저장된 결과를 한 번은
   });
   await store.getState().revise("delete", { place });
   assert.equal(store.getState().trip?.runId, "r1");
+});
+
+const ids = () => store.getState().config?.history.map((h) => h.threadId) ?? [];
+
+test("삭제: 보고 있던 일정이면 화면과 대화를 비우고 조건은 남긴다", async () => {
+  await store.getState().openThread("t1");
+  save(makeTrip("t2", "r2"));
+  await store.getState().loadConfig();
+  assert.equal(await store.getState().deleteThread("t1"), null);
+  const s = store.getState();
+  assert.deepEqual([s.trip, s.tripDeleted, s.run.status], [null, true, "idle"]);
+  assert.deepEqual(s.messages, []);
+  assert.equal(s.draft.startDate, preferences.startDate);
+  assert.deepEqual(ids(), ["t2"]);
+  // 다른 일정을 열면 삭제 안내를 거둔다.
+  await s.openThread("t2");
+  assert.equal(store.getState().tripDeleted, false);
+});
+
+test("삭제: 다른 일정을 지우면 보던 일정은 그대로다", async () => {
+  save(makeTrip("t2", "r2"));
+  await store.getState().loadConfig();
+  assert.equal(await store.getState().deleteThread("t2"), null);
+  assert.equal(store.getState().trip?.threadId, "t1");
+  assert.equal(store.getState().tripDeleted, false);
+  assert.deepEqual(ids(), ["t1"]);
+});
+
+test("삭제: 거절, 오류, 만료된 세션에서는 일정을 지키고 이유를 알린다", async () => {
+  server.remove = () => json({ error: "실행 중" }, 409);
+  assert.match((await store.getState().deleteThread("t1"))!, /끝난 뒤/);
+  server.remove = () => json({ error: "저장 오류" }, 500);
+  assert.equal(await store.getState().deleteThread("t1"), "저장 오류");
+  assert.deepEqual(ids(), ["t1"]);
+  server.remove = () => {
+    server.history = [];
+    return json({ error: "세션 만료" }, 401);
+  };
+  assert.equal(await store.getState().deleteThread("t1"), "세션 만료");
+  assert.equal(store.getState().trip?.threadId, "t1");
+});
+
+test("삭제: 이미 없거나 응답이 끊겨도 실제로 사라졌으면 화면에서 치운다", async () => {
+  server.remove = (id) => {
+    erase(id);
+    return json({ error: "없음" }, 404);
+  };
+  assert.equal(await store.getState().deleteThread("t1"), null);
+  assert.equal(store.getState().trip, null);
+
+  save(makeTrip("t2", "r2"));
+  await store.getState().openThread("t2");
+  // 서버에 닿지 않았으면 목록에 남아 있으므로 실패로 알린다.
+  server.remove = () => Promise.reject(new TypeError("offline"));
+  assert.ok(await store.getState().deleteThread("t2"));
+  assert.equal(store.getState().trip?.threadId, "t2");
+  server.remove = (id) => {
+    erase(id);
+    return Promise.reject(new TypeError("offline"));
+  };
+  assert.equal(await store.getState().deleteThread("t2"), null);
+  assert.equal(store.getState().trip, null);
+});
+
+test("삭제: 기다리는 동안 그 일정을 고치거나 열어도 되살아나지 않는다", async () => {
+  save(makeTrip("t2", "r2"));
+  await store.getState().openThread("t2");
+  let answer: (r: Response) => void = () => {};
+  server.remove = () => new Promise((resolve) => (answer = resolve));
+  let opened: (r: Response) => void = () => {};
+  server.get = (path) =>
+    path === "travel/t1" ? new Promise((resolve) => (opened = resolve)) : null;
+  const opening = store.getState().openThread("t1");
+  const deleting = store.getState().deleteThread("t1");
+  answer(json({ ok: true }));
+  assert.equal(await deleting, null);
+  opened(json(makeTrip("t1", "r0")));
+  await opening;
+  assert.equal(store.getState().trip?.threadId, "t2");
+
+  const second = store.getState().deleteThread("t2");
+  await store.getState().revise("delete", { place });
+  assert.deepEqual(server.posts, []);
+  answer(json({ ok: true }));
+  await second;
+  assert.equal(store.getState().trip, null);
+});
+
+test("삭제: 실행 중에는 요청을 보내지 않는다", async () => {
+  store.setState({ run: { status: "streaming", logs: [] } });
+  server.remove = () => assert.fail("요청을 보내면 안 된다");
+  assert.match((await store.getState().deleteThread("t1"))!, /끝난 뒤/);
 });

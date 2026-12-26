@@ -9,6 +9,7 @@ import {
   pricingLabels,
   won,
 } from "@/components/lib/format";
+import { estimateMark } from "@/components/lib/place-info";
 import { Button } from "@/components/ui/button";
 import { Checkbox, controlClass, Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
@@ -139,14 +140,23 @@ export function KnowledgeBrowser() {
                     <td className="px-4">{p.region}</td>
                     <td className="px-4 tabular-nums">
                       {p.openTime}~{p.closeTime}
+                      {estimateMark(p, "hours")}
                       <span className="block text-basalt">
                         {minutesLabel(p.durationMinutes)}
+                        {estimateMark(p, "duration")}
                       </span>
                     </td>
-                    <td className="px-4 tabular-nums">{priceLabel(p)}</td>
-                    <td className="px-4">{p.indoor ? "예" : "아니요"}</td>
+                    <td className="px-4 tabular-nums">
+                      {priceLabel(p)}
+                      {estimateMark(p, "price")}
+                    </td>
+                    <td className="px-4">
+                      {p.indoor ? "예" : "아니요"}
+                      {estimateMark(p, "conditions")}
+                    </td>
                     <td className="px-4">
                       {p.rainAvailable ? "가능" : "어려움"}
+                      {estimateMark(p, "conditions")}
                     </td>
                   </tr>
                   {open && (

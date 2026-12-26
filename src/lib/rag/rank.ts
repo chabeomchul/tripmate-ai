@@ -57,10 +57,10 @@ export function mentions(place: Place, query: string) {
 }
 
 // 최종 점수 = 유사도 + 관심사·예산·위치·가족·무료 가산점. 유사도(similarity)와 점수(score)는 다른 값이다.
-export function score(place: Place, similarity: number, o: SearchOptions) {
+export function score(place: Place, similarity: number, o: SearchOptions, bonusScale = 1) {
   const p = o.preferences;
   const request = `${o.query} ${p?.notes ?? ""}`;
-  let total = similarity;
+  let total = 0;
   // 키워드 일치 보강: 질문에 적힌 태그("카트", "녹차")를 가진 장소를 우대한다.
   // 일치한 조건이 많을수록 우대하되, 태그 나열이 점수를 지배하지 않도록 2개까지만 센다.
   total += 0.2 * Math.min(2, mentions(place, o.query));
@@ -77,7 +77,8 @@ export function score(place: Place, similarity: number, o: SearchOptions) {
     if (place.pricingType === "FREE") total += 0.4;
     else if (place.category !== "hotel" && place.adultPrice <= 5000) total += 0.15;
   }
-  return total;
+  // 가산점만 배율을 곱한다. similarity는 모델이 계산한 코사인 값 그대로다.
+  return similarity + bonusScale * total;
 }
 
 // 점수순 후보에서 topK개를 고른다. 일정용이면 카테고리별 자리를 먼저 확보한다.
