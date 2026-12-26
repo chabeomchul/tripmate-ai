@@ -1,0 +1,148 @@
+[
+  {
+    "question": "비 오는 날 중학생 가족이 실내에서 체험할 곳",
+    "expectedIds": [
+      "ind-004",
+      "ind-005",
+      "ind-010",
+      "act-012",
+      "act-014"
+    ]
+  },
+  {
+    "question": "아이들과 카트 타고 싶어요",
+    "expectedIds": [
+      "act-001",
+      "act-002",
+      "act-014"
+    ]
+  },
+  {
+    "question": "일출 보기 좋은 곳",
+    "expectedIds": [
+      "att-001"
+    ]
+  },
+  {
+    "question": "무료로 걷기 좋은 숲길",
+    "expectedIds": [
+      "att-017"
+    ]
+  },
+  {
+    "question": "에메랄드빛 해변에서 수영",
+    "expectedIds": [
+      "att-011",
+      "att-012",
+      "att-013"
+    ]
+  },
+  {
+    "question": "제주 고기국수 맛집",
+    "expectedIds": [
+      "res-001",
+      "res-002",
+      "res-003"
+    ]
+  },
+  {
+    "question": "흑돼지 구이 저녁",
+    "expectedIds": [
+      "res-006",
+      "res-012"
+    ]
+  },
+  {
+    "question": "갈치조림 먹고 싶어",
+    "expectedIds": [
+      "res-009",
+      "res-010",
+      "res-017",
+      "res-020"
+    ]
+  },
+  {
+    "question": "아침 해장국",
+    "expectedIds": [
+      "res-004",
+      "res-005"
+    ]
+  },
+  {
+    "question": "애월 바다 전망 카페",
+    "expectedIds": [
+      "caf-001",
+      "caf-002",
+      "caf-003"
+    ]
+  },
+  {
+    "question": "녹차 카페",
+    "expectedIds": [
+      "caf-006"
+    ]
+  },
+  {
+    "question": "물고기와 상어를 볼 수 있는 수족관",
+    "expectedIds": [
+      "ind-001"
+    ]
+  },
+  {
+    "question": "미디어아트 전시",
+    "expectedIds": [
+      "ind-002",
+      "ind-003"
+    ]
+  },
+  {
+    "question": "제주 역사를 배우는 무료 박물관",
+    "expectedIds": [
+      "ind-006"
+    ]
+  },
+  {
+    "question": "바다에서 요트 타기",
+    "expectedIds": [
+      "act-007",
+      "act-008"
+    ]
+  },
+  {
+    "question": "감귤 따기 체험",
+    "expectedIds": [
+      "act-010"
+    ]
+  },
+  {
+    "question": "폭포 구경",
+    "expectedIds": [
+      "att-004",
+      "att-005",
+      "att-006"
+    ]
+  },
+  {
+    "question": "공항 근처 숙소",
+    "expectedIds": [
+      "hot-004",
+      "hot-005",
+      "hot-006"
+    ]
+  },
+  {
+    "question": "가성비 저렴한 숙소",
+    "expectedIds": [
+      "hot-010",
+      "hot-006",
+      "hot-005"
+    ]
+  },
+  {
+    "question": "전통시장에서 기념품 쇼핑",
+    "expectedIds": [
+      "att-027",
+      "att-028"
+    ]
+  }
+]
