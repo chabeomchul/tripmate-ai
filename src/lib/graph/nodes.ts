@@ -8,7 +8,13 @@ import {
 import { config } from "@/lib/config";
 import { schedule, validate } from "@/lib/engine";
 import { places } from "@/lib/rag";
-import { prompt, structured, toolLoop, type Recorder } from "@/lib/ai/models";
+import {
+  prompt,
+  structured,
+  structuredWithTools,
+  toolLoop,
+  type Recorder,
+} from "@/lib/ai/models";
 import {
   parsePrompt,
   planPrompt,
@@ -386,8 +392,10 @@ export async function generateItinerary(
   const tools = createTools(toolEnv(state)).filter(
     (t) => !t.name.startsWith("search"),
   );
-  const conversation = await toolLoop(
+  const plan = await structuredWithTools(
     "planner",
+    "itinerary_plan",
+    itineraryPlan,
     prompt(planPrompt, {
       request: state.userRequest,
       preferences: p,
@@ -406,14 +414,7 @@ export async function generateItinerary(
     }),
     tools,
     recorder,
-    { rounds: 3 },
-  );
-  const plan = await structured(
-    "planner",
-    "itinerary_plan",
-    itineraryPlan,
-    conversation,
-    recorder,
+    3,
   );
   const draft: Draft[] = dayNumbers(p).map((day) => {
     const current = state.draft.find((d) => d.day === day);

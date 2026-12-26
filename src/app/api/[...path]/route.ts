@@ -36,12 +36,14 @@ function error(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 function safe(value: unknown) {
-  const key = process.env.OPENAI_API_KEY;
+  const keys = [process.env.OPENAI_API_KEY, process.env.ANTHROPIC_API_KEY]
+    .map((key) => key?.trim())
+    .filter((key): key is string => !!key);
   const json = JSON.stringify(value, (k, v) =>
     /authorization|api[_-]?key|cookie|secret/i.test(k)
       ? undefined
-      : typeof v === "string" && key
-        ? v.replaceAll(key, "[숨김]")
+      : typeof v === "string"
+        ? keys.reduce<string>((text, key) => text.replaceAll(key, "[숨김]"), v)
         : v,
   );
   return json.replace(/sk-[a-zA-Z0-9_-]{15,}/g, "[숨김]");
@@ -126,6 +128,17 @@ const searchSchema = z.object({
 });
 const failed =
   "처리 중 오류가 발생했습니다. API 키와 연결 상태, 모델 설정을 확인한 후 다시 시도하세요.";
+/** 선택한 LLM과 검색 설정에서 실제로 빠진 키만 안내한다. */
+function missingKeyMessage({
+  provider,
+  mockSearch,
+}: ReturnType<typeof config>) {
+  if (provider === "anthropic" && !process.env.ANTHROPIC_API_KEY?.trim())
+    return "Anthropic 키(ANTHROPIC_API_KEY)를 설정하거나 Mock 모드를 명시적으로 켜세요.";
+  if (provider === "anthropic" && !mockSearch)
+    return "검색에 쓸 OpenAI 키(OPENAI_API_KEY)를 설정하거나 ENABLE_MOCK_SEARCH=true로 Mock 검색을 켜세요.";
+  return "OpenAI 키(OPENAI_API_KEY)를 설정하거나 Mock 모드를 명시적으로 켜세요.";
+}
 export async function POST(req: NextRequest) {
   const path = req.nextUrl.pathname.slice(5);
   const origin = req.headers.get("origin");
@@ -140,7 +153,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const cfg = config();
   if (!cfg.configured)
-    return error("OpenAI 키를 설정하거나 Mock 모드를 명시적으로 켜세요.", 503);
+    return error(missingKeyMessage(cfg), 503);
   if (path === "knowledge/index" || path === "search") {
     if (!cfg.debug) return error("개발자 모드가 꺼져 있습니다.", 403);
     try {
