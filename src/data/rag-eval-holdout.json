@@ -1,0 +1,139 @@
+[
+  {
+    "question": "장마철에 초등학생이랑 시간 보낼 만한 데",
+    "expectedIds": [
+      "ind-001",
+      "ind-002",
+      "ind-004",
+      "ind-005",
+      "ind-006",
+      "ind-007",
+      "ind-010",
+      "act-012",
+      "act-013",
+      "act-014"
+    ]
+  },
+  {
+    "question": "부모님 모시고 평탄하게 거닐 수 있는 나무 많은 곳",
+    "expectedIds": [
+      "att-016",
+      "att-017",
+      "att-018"
+    ]
+  },
+  {
+    "question": "해 지는 풍경이 예쁜 곳",
+    "expectedIds": [
+      "att-026",
+      "caf-010",
+      "act-007"
+    ]
+  },
+  {
+    "question": "억새 보러 갈만한 데",
+    "expectedIds": [
+      "att-014"
+    ]
+  },
+  {
+    "question": "섬에 들어가서 경치 보고 싶어",
+    "expectedIds": [
+      "att-030"
+    ]
+  },
+  {
+    "question": "돌고래 볼 수 있는 배",
+    "expectedIds": [
+      "act-008"
+    ]
+  },
+  {
+    "question": "동물 먹이 주는 농장 체험",
+    "expectedIds": [
+      "act-009"
+    ]
+  },
+  {
+    "question": "그릇 직접 빚어보는 원데이 클래스",
+    "expectedIds": [
+      "act-013"
+    ]
+  },
+  {
+    "question": "암벽 타기 해보고 싶다",
+    "expectedIds": [
+      "act-012"
+    ]
+  },
+  {
+    "question": "눈속임 그림에서 인생샷 찍기",
+    "expectedIds": [
+      "ind-010"
+    ]
+  },
+  {
+    "question": "비행기랑 우주에 관심 많은 아이",
+    "expectedIds": [
+      "ind-005"
+    ]
+  },
+  {
+    "question": "전날 과음해서 속 풀 국물 음식",
+    "expectedIds": [
+      "res-004",
+      "res-005"
+    ]
+  },
+  {
+    "question": "돼지고기 맛있게 구워주는 집",
+    "expectedIds": [
+      "res-006",
+      "res-012"
+    ]
+  },
+  {
+    "question": "간단히 싸 가서 먹을 분식",
+    "expectedIds": [
+      "res-011"
+    ]
+  },
+  {
+    "question": "날것으로 먹는 생선 요리",
+    "expectedIds": [
+      "res-016",
+      "res-018"
+    ]
+  },
+  {
+    "question": "빵이 맛있는 오션뷰 디저트 가게",
+    "expectedIds": [
+      "caf-003",
+      "caf-004"
+    ]
+  },
+  {
+    "question": "조용히 책 읽으며 쉴 수 있는 곳",
+    "expectedIds": [
+      "caf-015"
+    ]
+  },
+  {
+    "question": "동백꽃 구경",
+    "expectedIds": [
+      "att-019"
+    ]
+  },
+  {
+    "question": "렌터카 없는 배낭여행객이 묵을 싼 방",
+    "expectedIds": [
+      "hot-010"
+    ]
+  },
+  {
+    "question": "인피니티 풀 있는 커플 여행 숙소",
+    "expectedIds": [
+      "hot-009"
+    ]
+  }
+]

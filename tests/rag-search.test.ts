@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { defaults, categories, type Preferences } from "@/types";
 import { search, ensureIndex, places } from "@/lib/rag";
 import evaluation from "@/data/rag-eval.json";
+import holdout from "@/data/rag-eval-holdout.json";
 
 process.env.ENABLE_MOCK_MODE = "true";
 delete process.env.RAG_TOP_K;
@@ -114,4 +115,34 @@ test("평가 질문 20개의 Hit Rate@5를 측정한다 (Mock)", async (t) => {
 test("질문에 태그가 그대로 있으면 가족 조건에 밀리지 않는다", async () => {
   const { hits } = await search({ query: "아이들과 카트 타고 싶어요", topK: 5 });
   assert.ok(hits.filter((h) => h.place.tags.includes("카트")).length >= 2);
+});
+
+test("질문에 적힌 태그를 가진 장소는 유사도 후보 컷에서 빠지지 않는다", async () => {
+  // 특정 평가 문항이 아니라, 한 장소에만 있는 모든 태그를 검사한다.
+  const words = { attraction: "관광지", restaurant: "식당", cafe: "카페", activity: "액티비티", indoor: "실내", hotel: "숙소" };
+  const missed: string[] = [];
+  for (const place of places)
+    for (const tag of place.tags) {
+      if (places.filter((p) => p.tags.includes(tag)).length !== 1) continue;
+      const { hits } = await search({ query: `${tag} ${words[place.category]}`, topK: 5 });
+      if (!hits.some((h) => h.place.id === place.id)) missed.push(`${tag}:${place.id}`);
+    }
+  assert.deepEqual(missed, []);
+});
+
+// 홀드아웃: 검색을 돌려 보기 전에 장소 데이터만 보고 정답을 정했고, 결과를 보고 코드나 문항을 맞추지 않는다.
+// 통과 기준을 두지 않는다. 근거 있는 목표치가 없고, 측정값에 맞춘 기준은 검증이 아니기 때문이다.
+test("홀드아웃 질문 20개의 Hit Rate@5를 기록한다 (Mock, 기준 없음)", async (t) => {
+  assert.equal(holdout.length, 20);
+  const ids = new Set(places.map((p) => p.id));
+  const seen = new Set(evaluation.map((e) => e.question));
+  let hit = 0;
+  for (const item of holdout) {
+    assert.ok(!seen.has(item.question), item.question);
+    assert.ok(item.expectedIds.length && item.expectedIds.every((id) => ids.has(id)));
+    const { hits } = await search({ query: item.question, topK: 5 });
+    if (hits.some((h) => item.expectedIds.includes(h.place.id))) hit++;
+    else t.diagnostic(`miss: ${item.question} -> ${hits.map((h) => h.place.id)}`);
+  }
+  t.diagnostic(`Mock holdout Hit Rate@5 = ${hit}/20`);
 });
