@@ -15,7 +15,7 @@ flowchart LR
   M[(OpenAI 임베딩)]
   LM[(로컬 임베딩 모델<br/>.cache/models)]
   D[(장소 데이터<br/>임베딩 캐시)]
-  S[(일정 파일<br/>.data/trips)]
+  S[(일정 저장소<br/>파일 또는 Redis)]
 
   UI -->|POST| API
   API -->|NDJSON log / result| UI
@@ -87,20 +87,38 @@ sequenceDiagram
   A-->>B: 세션 쿠키 + 설정
   B->>A: POST /api/travel/generate
   A->>A: Zod 검증, busy 잠금
-  A->>A: 변경이면 파일에서 그래프 상태 읽기
+  A->>A: 변경이면 저장소에서 그래프 상태 읽기
   A->>G: runTrip(emit, committed)
   loop 노드 실행
     G-->>A: emit(log)
     A-->>B: {"type":"log"}
   end
   G-->>A: Trip, 확정 상태
-  A->>A: 파일에 저장
+  A->>A: 저장소에 저장
   A-->>B: {"type":"result"}
   B->>A: POST /api/travel/revise (threadId)
   A-->>B: 로그 … 결과 (previousItinerary 포함)
 ```
 
 ## 일정 저장
+
+저장 방식은 `config()`의 `storage` 값으로 정합니다.
+
+| `storage` | 조건                              | 동작                                      |
+| --------- | --------------------------------- | ----------------------------------------- |
+| `redis`   | Redis 주소와 토큰이 있음          | Upstash Redis에 저장                      |
+| `missing` | Redis 변수가 없고 `VERCEL`이 있음 | 저장할 곳이 없어 생성 요청을 503으로 거절 |
+| `file`    | 그 밖(내 PC, Render)              | JSON 파일에 저장                          |
+
+Vercel 함수는 `/tmp`에만 쓸 수 있고 그 내용도 오래 남지 않아 파일 저장을 쓰지 않습니다. `VERCEL`은 Vercel 프로젝트에서 시스템 환경 변수 사용이 켜져 있을 때만 들어옵니다.
+
+### Redis 저장
+
+- 변수: `KV_REST_API_URL`과 `KV_REST_API_TOKEN`을 읽고, 없으면 `UPSTASH_REDIS_REST_URL`과 `UPSTASH_REDIS_REST_TOKEN`을 읽습니다.
+- 요청: 새 패키지 없이 `fetch`로 [REST API](https://upstash.com/docs/redis/features/restapi)를 부릅니다. 명령 하나는 `POST {url}`, 여러 개는 `POST {url}/pipeline`에 JSON 배열로 보내고, 토큰은 `Authorization: Bearer` 헤더에 넣습니다. 응답은 `{ result }` 또는 `{ error }`입니다.
+- 한도: 무료 요금제는 250MB, 월 명령 50만 건, 요청 한 건 10MB입니다. 파이프라인 안의 명령도 하나씩 셉니다.
+
+### 파일 저장
 
 `src/lib/storage.ts`가 일정 하나를 JSON 파일 하나로 저장합니다. 원본은 파일이고, 서버 메모리에는 목록과 아직 저장하지 못한 일정만 둡니다.
 
