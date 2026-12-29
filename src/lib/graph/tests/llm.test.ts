@@ -351,6 +351,17 @@ for (const cause of ["예산 초과", "검색 외 장소"])
     const used = a.itinerary.flatMap((d) => d.visits.map((v) => v.place.id));
     let plans = 0;
     respond({ replacePlaceIds: [target] }, (b) => {
+      if (schemaOf(b) === "revision_plan") {
+        // 알려 주었는데도 숙소를 바꾸려 하면 하지 않을 일을 로그에 쓰지 않는다.
+        return {
+          json: {
+            strategies: ["cheaper_hotel"],
+            excludePlaceIds: [],
+            query: "",
+            explanation: "저렴한 숙소로 바꿉니다.",
+          },
+        };
+      }
       if (schemaOf(b) !== "itinerary_plan") return null;
       const { candidates, current } = payload(b);
       const indoor = (candidates as Candidate[])
@@ -375,11 +386,28 @@ for (const cause of ["예산 초과", "검색 외 장소"])
       );
       return { json: { hotelId: hotel?.id ?? null, days: next } };
     });
-    const { result } = await run(session, {
+    const { result, logs } = await run(session, {
       threadId,
       action: "chat",
       message: "둘째 날 첫 장소를 바꿔줘",
     });
+    const asked = requests
+      .filter((r) => /revision_plan|itinerary_plan/.test(schemaOf(r) ?? ""))
+      .map(payload)
+      .slice(-3);
+    assert.equal(asked.length, 3, "계획, 재조정, 다시 계획");
+    for (const input of asked) {
+      assert.equal(input.hotelFixed, true);
+      assert.deepEqual(input.editDays, [2]);
+    }
+    assert.equal(asked[2].currentHotelId, a.hotel!.id);
+    assert.doesNotMatch(
+      logs
+        .filter((l) => l.nodeName === "reviseItinerary")
+        .map((l) => l.message)
+        .join(),
+      /저렴한 숙소/,
+    );
     const b = trip(result);
     assert.ok(b.isValid, b.finalResponse);
     assert.equal(b.retryCount, 1, b.finalResponse);
@@ -388,6 +416,61 @@ for (const cause of ["예산 초과", "검색 외 장소"])
     assert.deepEqual(b.itinerary[2], a.itinerary[2]);
     assert.equal(b.hotel?.id, a.hotel?.id);
   });
+
+test("날짜 없는 추가가 예산을 넘으면 다른 날로 넓히지 않고 예산 때문이라고 알린다", async () => {
+  respond();
+  const session = "llm-add-budget";
+  const total = trip((await run(session)).result).budgetSummary.total;
+  const a = trip(
+    (
+      await run(session, {
+        preferences: { ...start.preferences, budget: total + 1000 },
+      })
+    ).result,
+  );
+  assert.ok(a.isValid, a.finalResponse);
+  const scopes: number[][] = [];
+  let plans = 0;
+  respond(
+    { add: [{ category: "activity", day: null, count: 1, keyword: null }] },
+    (b) => {
+      if (schemaOf(b) !== "itinerary_plan") return null;
+      const { candidates, editDays } = payload(b);
+      scopes.push(editDays);
+      const next = structuredClone(
+        a.itinerary.map((d) => ({
+          day: d.day,
+          visits: d.visits.map((v) => ({
+            placeId: v.place.id,
+            reason: v.reason,
+          })),
+        })),
+      );
+      const paid = (candidates as Candidate[])
+        .filter((c) => c.category === "activity")
+        .sort((x, y) => y.cost - x.cost)[0];
+      // 두 번째 시도에서는 비용만 맞추려고 요청한 장소를 빠뜨린다.
+      if (plans++ !== 1)
+        next[editDays[0] - 1].visits.push({ placeId: paid.id, reason: "체험" });
+      return { json: { hotelId: a.hotel!.id, days: next } };
+    },
+  );
+  const b = trip(
+    (await run(session, { threadId, action: "chat", message: "체험 추가" }))
+      .result,
+  );
+  assert.equal(b.restored, true, b.finalResponse);
+  assert.equal(scopes.length, 3);
+  for (const days of scopes) assert.deepEqual(days, scopes[0]);
+  assert.equal(scopes[0].length, 1);
+  assert.match(b.finalResponse, /예산 [\d,]+원이 부족해/);
+  assert.ok(
+    b.finalResponse.includes(`${scopes[0][0]}일차 안에서만`),
+    b.finalResponse,
+  );
+  assert.doesNotMatch(b.finalResponse, /실내·종류·추가 조건을 완화/);
+  assert.deepEqual(b.itinerary, a.itinerary);
+});
 
 test("인증 오류는 Mock으로 대체되지 않고 로그에 키를 남기지 않으며, 다음 요청은 복구된다", async () => {
   reply = () => ({ status: 401 });

@@ -168,6 +168,11 @@ export async function parseRequest(
     strategy: null,
     finalResponse: "",
   };
+  update.partial = isPartialEdit({
+    committed: base,
+    preferences: applied.preferences!,
+    editDays: applied.editDays!,
+  });
   const minimum = minimumBudget(applied.preferences!);
   const impossible = minimum.remaining < 0;
   if (impossible) {
@@ -263,7 +268,7 @@ function searchCalls(state: State): SearchCall[] {
         keyword,
       })),
   ];
-  if (needsHotel(state) && (!state.hotel || strategy))
+  if (needsHotel(state) && (!state.hotel || (strategy && !state.partial)))
     calls.push(call("hotel"));
   if (c.indoorDays.length)
     for (const category of ["indoor", "restaurant", "cafe"] as const)
@@ -492,6 +497,7 @@ export async function generateItinerary(
       editDays: state.editDays,
       visitTarget: constraints.maxVisitsPerDay ?? styleTargets[p.travelStyle],
       needHotel: needsHotel(state),
+      hotelFixed: state.partial,
       current: state.draft,
       currentHotelId: state.hotel?.id ?? null,
       strategy,
@@ -526,7 +532,7 @@ export async function generateItinerary(
   );
   const keepHotel =
     state.hotel &&
-    (isPartialEdit(state) || (!strategy?.preferFree && !constraints.lowCost));
+    (state.partial || (!strategy?.preferFree && !constraints.lowCost));
   const hotel = !needsHotel(state)
     ? null
     : keepHotel
@@ -648,7 +654,7 @@ const causes: [string, RegExp][] = [
 ];
 /** 실패 원인별 기본 전략. 실제 모드의 모델 제안은 여기에 더해질 뿐 약화시키지 못한다. */
 function baseStrategy(state: State): Strategy {
-  const { validationErrors: errors, itinerary, locks } = state;
+  const { validationErrors: errors, itinerary, locks, partial } = state;
   const found = causes
     .filter(([, pattern]) => errors.some((e) => pattern.test(e)))
     .map(([name]) => name);
@@ -664,7 +670,9 @@ function baseStrategy(state: State): Strategy {
     )
     .map((v) => v.place.id);
   const notes: Record<string, string> = {
-    budget: "무료·저비용 장소와 저렴한 숙소를 다시 검색",
+    budget: partial
+      ? "숙소는 그대로 두고 바꾸는 날의 무료·저비용 장소를 다시 검색"
+      : "무료·저비용 장소와 저렴한 숙소를 다시 검색",
     time: "시간이 맞지 않는 방문지를 줄이거나 제외",
     missing: "검색 범위를 넓혀 부족한 장소를 보충",
     source: "검색 결과에 있는 장소만 사용",
@@ -688,7 +696,7 @@ export async function reviseItinerary(
   state: State,
   recorder: Recorder,
 ): Promise<NodeResult> {
-  const { validationErrors: errors, itinerary, locks } = state;
+  const { validationErrors: errors, itinerary, locks, partial } = state;
   const strategy = baseStrategy(state);
   if (!config().mock) {
     const advice = await structured(
@@ -701,6 +709,8 @@ export async function reviseItinerary(
         preferences: state.preferences,
         constraints: state.constraints,
         locks,
+        editDays: state.editDays,
+        hotelFixed: partial,
         budget: state.budget,
         hotel: state.hotel && describe(state.hotel, state.preferences),
         itinerary: itinerary.map((d) => ({
@@ -718,7 +728,11 @@ export async function reviseItinerary(
       }),
       recorder,
     );
-    const picks = advice.strategies;
+    // 숙소를 바꿀 수 없는 요청에서 숙소를 고른 방침은 실제로 하지 않을 일이므로 설명도 쓰지 않는다.
+    const badHotel = partial && advice.strategies.includes("cheaper_hotel");
+    const picks = advice.strategies.filter(
+      (s) => !badHotel || s !== "cheaper_hotel",
+    );
     strategy.preferFree ||=
       picks.includes("cheaper_places") || picks.includes("cheaper_hotel");
     strategy.dropVisits ||= picks.includes("fewer_visits");
@@ -732,13 +746,17 @@ export async function reviseItinerary(
         ),
       ]);
     strategy.query = advice.query || strategy.query;
-    strategy.explanation = advice.explanation || strategy.explanation;
+    if (!badHotel)
+      strategy.explanation = advice.explanation || strategy.explanation;
   }
-  // 일부 날만 바꾸는 요청은 그 안에서 해결한다. 날을 정하지 않은 추가 요청만 다른 날에도 넣어 본다.
-  const partial = isPartialEdit(state);
+  // 일부 날만 바꾸는 요청은 그 안에서 해결한다. 날을 정하지 않은 추가 요청이 그 날에
+  // 들어가지 않을 때만 다른 날에도 넣어 본다. 예산 때문이면 다른 날을 건드리지 않는다.
+  const overBudget =
+    strategy.causes.includes("budget") ||
+    !!state.strategy?.causes.includes("budget");
   const wholeTrip = errors.some((e) =>
     partial
-      ? /^요청 장소 부족/.test(e)
+      ? !overBudget && /^요청 장소 부족/.test(e)
       : /^예산 초과|^고정/.test(e) ||
         (!/숙소/.test(e) && !daysOfError(e, itinerary).length),
   );
@@ -831,24 +849,41 @@ export async function requestUserAdjustment(state: State): Promise<NodeResult> {
   const restored = !!before?.isValid;
   const minimum = minimumBudget(state.preferences);
   const impossible = minimum.remaining < 0;
+  const { partial, editDays, preferences: p, strategy } = state;
+  const overBudget =
+    budget!.remaining < 0 || !!strategy?.causes.includes("budget");
   const advice = impossible
     ? [
         `식사와 입장료를 빼고도 최소 ${won(minimum.total)}이 필요합니다. 예산을 그보다 넉넉히 올리거나 인원·기간·이동 수단을 조정해 주세요.`,
       ]
-    : [
-        budget!.remaining < 0
-          ? `지금까지 찾은 구성의 비용은 ${won(budget!.total)}입니다. 예산을 올리거나 인원·기간·이동 수단을 조정해 주세요.`
-          : "",
-        errors.some((e) => /시간/.test(e))
-          ? "하루 종료 시각이나 출발 시각을 늦추거나 방문 수를 줄여 주세요."
-          : "",
-        errors.some((e) => /^고정/.test(e)) || state.locks.length
-          ? "고정한 장소를 해제하면 선택지가 늘어납니다."
-          : "",
-        errors.some((e) => /부족|조건\(|숙소|방문지 없음/.test(e))
-          ? "실내·종류·추가 조건을 완화해 주세요."
-          : "",
-      ].filter(Boolean);
+    : partial && overBudget
+      ? [
+          `예산 ${won(p.budget)}이 부족해 요청을 반영하지 못했습니다.`,
+          budget!.remaining < 0
+            ? `지금까지 찾은 구성의 비용은 ${won(budget!.total)}입니다.`
+            : "",
+          editDays.length < days(p)
+            ? `이번 요청은 ${editDays.join("·")}일차 안에서만 방법을 찾았고, 다른 날과 숙소는 바꾸지 않았습니다.`
+            : "숙소는 바꾸지 않고 방법을 찾았습니다.",
+          "예산을 올리거나, 비싼 장소를 빼거나 바꾼 뒤 다시 요청해 주세요.",
+          state.locks.length
+            ? "고정한 장소를 해제하면 선택지가 늘어납니다."
+            : "",
+        ].filter(Boolean)
+      : [
+          budget!.remaining < 0
+            ? `지금까지 찾은 구성의 비용은 ${won(budget!.total)}입니다. 예산을 올리거나 인원·기간·이동 수단을 조정해 주세요.`
+            : "",
+          errors.some((e) => /시간/.test(e))
+            ? "하루 종료 시각이나 출발 시각을 늦추거나 방문 수를 줄여 주세요."
+            : "",
+          errors.some((e) => /^고정/.test(e)) || state.locks.length
+            ? "고정한 장소를 해제하면 선택지가 늘어납니다."
+            : "",
+          errors.some((e) => /부족|조건\(|숙소|방문지 없음/.test(e))
+            ? "실내·종류·추가 조건을 완화해 주세요."
+            : "",
+        ].filter(Boolean);
   const finalResponse = [
     impossible
       ? "고정 비용만으로 예산을 넘어 일정을 계획하지 않았습니다."
