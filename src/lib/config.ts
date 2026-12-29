@@ -27,6 +27,31 @@ export type EmbeddingProvider = "mock" | "local" | "openai" | "unknown";
 function setting(name: string, fallback: string) {
   return process.env[name]?.trim().toLowerCase() || fallback;
 }
+const redisSettings = [
+  ["KV_REST_API_URL", "KV_REST_API_TOKEN"],
+  ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+];
+/** Upstash Redis REST 연결 정보. 주소와 토큰이 모두 있는 쌍만 쓴다. 응답이나 로그에 담지 않는다. */
+export function redisConnection() {
+  for (const [urlName, tokenName] of redisSettings) {
+    const url = process.env[urlName]?.trim().replace(/\/+$/, "");
+    const token = process.env[tokenName]?.trim();
+    if (url && token) return { url, token };
+  }
+  return null;
+}
+/**
+ * missing: 일정을 저장할 곳이 없는 상태. 파일이 남지 않는 Vercel인데 Redis가 없거나,
+ * Redis 주소와 토큰 중 하나만 있어 설정을 마치지 못한 경우다.
+ */
+export type Storage = "file" | "redis" | "missing";
+export function storageKind(): Storage {
+  if (redisConnection()) return "redis";
+  const incomplete = redisSettings
+    .flat()
+    .some((name) => process.env[name]?.trim());
+  return incomplete || process.env.VERCEL ? "missing" : "file";
+}
 /**
  * 환경 변수를 화면과 서버가 함께 쓰는 설정으로 바꾼다. 키 값 자체는 담지 않는다.
  * Mock은 명시적으로 켠 경우에만 쓰며, 키가 없으면 configured가 false가 될 뿐 자동 전환하지 않는다.
@@ -52,6 +77,7 @@ export function config() {
     placeData() === "tour" && !hasTourPlaces
       ? "실제 장소 자료가 없습니다. TOUR_API_KEY를 설정하고 pnpm places:update를 실행한 뒤 서버를 다시 시작하세요. 예시 자료를 쓰려면 PLACE_DATA=sample로 바꾸세요."
       : null;
+  const storage = storageKind();
   const mock = mockMode === "true";
   const mockSearch = mock || searchMode === "true";
   const provider: Provider = mock ? "mock" : real;
@@ -84,11 +110,14 @@ export function config() {
     configured:
       !invalidSettings.length &&
       !placeDataError &&
+      storage !== "missing" &&
       (mock || (llmKey && (embeddingProvider !== "openai" || openaiKey))),
     invalidSettings,
     placeData: placeData(),
     /** PLACE_DATA=tour인데 자료가 없을 때 할 일을 알리는 문장 */
     placeDataError,
+    /** 일정을 저장하는 곳 */
+    storage,
     model: models[provider],
     embeddingProvider,
     embedding: embeddingModels[embeddingProvider],

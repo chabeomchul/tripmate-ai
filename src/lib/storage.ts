@@ -195,7 +195,13 @@ export type SavedTrip = z.infer<typeof savedTrip>;
 
 /** 응답과 파일에 API 키가 남지 않도록 지우고 JSON으로 바꾼다. */
 export function safeJson(value: unknown) {
-  const keys = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "TOUR_API_KEY"]
+  const keys = [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "TOUR_API_KEY",
+    "KV_REST_API_TOKEN",
+    "UPSTASH_REDIS_REST_TOKEN",
+  ]
     .map((name) => process.env[name]?.trim())
     .filter((key): key is string => !!key);
   const json = JSON.stringify(value, (k, v) =>
@@ -209,8 +215,20 @@ export function safeJson(value: unknown) {
 }
 
 // 쿠키 값과 요청의 ID는 해시로만 이름에 쓴다. 값이 드러나지 않고 다른 폴더를 가리킬 수도 없다.
-const hash = (text: string) =>
+export const hash = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 32);
+/** 저장할 JSON. 다시 읽지 못할 내용이면 오류를 던져 정상 일정을 덮어쓰지 않게 한다. */
+export function encodeTrip(saved: SavedTrip) {
+  const text = safeJson(saved);
+  savedTrip.parse(JSON.parse(text));
+  return text;
+}
+/** 형식이 틀리거나 이름(일정 ID의 해시)이 다르면 오류를 던진다. */
+export function decodeTrip(text: string, name: string): SavedTrip {
+  const saved = savedTrip.parse(JSON.parse(text));
+  if (hash(saved.threadId) !== name) throw new Error("이름과 일정 ID가 다름");
+  return saved;
+}
 function sessionFolder(sessionId: string) {
   const root =
     process.env.TRIP_DATA_DIR?.trim() || path.join(process.cwd(), ".data");
@@ -242,10 +260,7 @@ function parse(file: string): SavedTrip | null {
     );
   }
   try {
-    const saved = savedTrip.parse(JSON.parse(text));
-    if (hash(saved.threadId) + ".json" !== path.basename(file))
-      throw new Error("파일 이름과 일정 ID가 다름");
-    return saved;
+    return decodeTrip(text, path.basename(file, ".json"));
   } catch {
     throw new PublicError(
       `저장된 일정 파일을 읽지 못했습니다. 내용이 깨졌거나 지원하지 않는 형식입니다. 파일은 지우지 않았습니다: ${label(file)}`,
@@ -293,9 +308,7 @@ export function writeTrip(sessionId: string, saved: SavedTrip) {
   const file = tripFile(sessionId, saved.threadId);
   const temporary = file + ".tmp";
   try {
-    const text = safeJson(saved);
-    // 다시 읽지 못할 내용으로 정상 파일을 덮어쓰지 않는다.
-    savedTrip.parse(JSON.parse(text));
+    const text = encodeTrip(saved);
     mkdirSync(path.dirname(file), { recursive: true });
     const target = openSync(temporary, "w", 0o600);
     try {

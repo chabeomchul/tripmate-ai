@@ -89,6 +89,7 @@ test("LLM_PROVIDER와 Mock 검색 조합별 설정", (t) => {
     invalidSettings: [],
     placeData: "sample",
     placeDataError: null,
+    storage: "file",
     model: "claude-opus-5-6",
     embeddingProvider: "mock",
     embedding: "Mock",
