@@ -12,5 +12,23 @@ const nextConfig: NextConfig = {
     "@huggingface/transformers",
     "onnxruntime-node",
   ],
+  // Vercel 함수는 압축 전 250MB까지다. 빌드 때 받은 모델과 색인은 싣고, 다른 운영체제용
+  // 실행 파일과 개인 기록·비밀 파일은 뺀다. libonnxruntime은 추적에 잡히지 않아 직접 넣는다.
+  outputFileTracingIncludes: {
+    "/api/*": [
+      "./.cache/models/**/*",
+      "./.cache/embeddings/**/*.json",
+      "./node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/*",
+    ],
+  },
+  outputFileTracingExcludes: {
+    "/*": [
+      "./node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v*/{darwin,win32}/**/*",
+      "./node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+      "./.data/**/*",
+      "./.work/**/*",
+      "./.env*",
+    ],
+  },
 };
 export default nextConfig;

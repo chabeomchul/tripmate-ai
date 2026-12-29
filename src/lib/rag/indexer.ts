@@ -36,6 +36,7 @@ type Options = {
   model: string; // 화면에 보여 줄 모델 이름
   cacheKey?: string; // 벡터 값을 결정하는 설정 전체. 생략하면 model과 같다.
   cacheDir?: string; // 없으면 디스크에 저장하지 않는다(Mock).
+  fallbackDir?: string; // cacheDir에 쓸 수 없을 때(읽기 전용 배포) 쓰는 폴더
 };
 
 // 모델마다 폴더를 나눠, 한 모델의 캐시 정리가 다른 모델의 벡터를 지우지 않게 한다.
@@ -64,7 +65,7 @@ export class RagIndex {
   }
 
   private async build() {
-    const { places, embeddings, model, cacheKey = model, cacheDir } = this.options;
+    const { places, embeddings, model, cacheKey = model } = this.options;
     // 로컬 모델은 캐시된 벡터만 있어도 질문 임베딩에 필요하므로 여기서 준비한다.
     await (embeddings as { ready?: () => Promise<void> }).ready?.();
     const documents = places.map(toDocument);
@@ -72,7 +73,6 @@ export class RagIndex {
     const keys = documents.map((d) =>
       createHash("sha256").update(JSON.stringify([cacheKey, d.pageContent])).digest("hex"),
     );
-    if (cacheDir) await mkdir(cacheDir, { recursive: true });
     const vectors = await Promise.all(keys.map((key) => this.read(key)));
     const missing = vectors.flatMap((v, i) => (v ? [] : [i]));
     if (missing.length) {
@@ -94,22 +94,37 @@ export class RagIndex {
     return { cacheHits: places.length - missing.length, embedded: missing.length };
   }
 
+  private dirs() {
+    const { cacheDir, fallbackDir } = this.options;
+    return cacheDir ? [cacheDir, ...(fallbackDir ? [fallbackDir] : [])] : [];
+  }
+
   private async read(key: string): Promise<number[] | undefined> {
-    if (!this.options.cacheDir) return;
-    try {
-      const value: unknown = JSON.parse(
-        await readFile(path.join(this.options.cacheDir, key + ".json"), "utf8"),
-      );
-      return isVector(value) ? value : undefined;
-    } catch {
-      return; // 파일이 없거나 손상되면 캐시 미스로 처리한다.
+    for (const dir of this.dirs()) {
+      try {
+        const value: unknown = JSON.parse(await readFile(path.join(dir, key + ".json"), "utf8"));
+        if (isVector(value)) return value;
+      } catch {
+        // 파일이 없거나 손상되면 다음 폴더를 보고, 없으면 캐시 미스로 처리한다.
+      }
+    }
+  }
+
+  // 캐시는 있으면 좋은 것일 뿐이라, 어디에도 쓰지 못해도 검색은 계속한다.
+  private async write(key: string, vector: number[]) {
+    for (const dir of this.dirs()) {
+      try {
+        await this.writeTo(dir, key, vector);
+        return;
+      } catch (error) {
+        console.warn(`임베딩 캐시를 저장하지 못했습니다(${(error as NodeJS.ErrnoException).code}).`);
+      }
     }
   }
 
   // 임시 파일에 쓴 뒤 rename하여, 중간에 끊겨도 반쪽짜리 캐시가 남지 않게 한다.
-  private async write(key: string, vector: number[]) {
-    const dir = this.options.cacheDir;
-    if (!dir) return;
+  private async writeTo(dir: string, key: string, vector: number[]) {
+    await mkdir(dir, { recursive: true });
     const temp = path.join(dir, `${key}.${randomUUID()}.tmp`);
     await writeFile(temp, JSON.stringify(vector));
     try {
@@ -123,10 +138,14 @@ export class RagIndex {
 
   // 삭제·변경된 장소의 캐시 파일을 정리한다. 이 모듈이 만든 이름만 지운다.
   private async prune(keep: Set<string>) {
-    const dir = this.options.cacheDir;
-    if (!dir) return;
-    const stale = (await readdir(dir)).filter((f) => /^[0-9a-f]{64}\.json$/.test(f) && !keep.has(f));
-    await Promise.all(stale.map((f) => rm(path.join(dir, f), { force: true })));
+    for (const dir of this.dirs()) {
+      try {
+        const stale = (await readdir(dir)).filter((f) => /^[0-9a-f]{64}\.json$/.test(f) && !keep.has(f));
+        await Promise.all(stale.map((f) => rm(path.join(dir, f), { force: true })));
+      } catch {
+        // 폴더가 없거나 읽기 전용이면 정리를 건너뛴다.
+      }
+    }
   }
 }
 

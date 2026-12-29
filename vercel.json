@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["icn1"],
+  "installCommand": "npx -y pnpm@12.25.1 install --frozen-lockfile",
+  "buildCommand": "export EMBEDDING_PROVIDER=local PLACE_DATA=tour && ENABLE_MOCK_MODE=false ENABLE_MOCK_SEARCH=false npx -y pnpm@12.25.1 search:prepare && npx -y pnpm@12.25.1 build"
+}

@@ -1,3 +1,5 @@
+import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Embeddings } from "@langchain/core/embeddings";
 
@@ -54,6 +56,33 @@ export const localCacheKey = (s: LocalSpec) =>
     s.documentPrefix,
   ]);
 
+const modelFiles = {
+  q8: "model_quantized.onnx",
+  fp16: "model_fp16.onnx",
+  fp32: "model.onnx",
+};
+
+/**
+ * 모델을 읽고 받는 폴더. 이미 받은 모델은 앱 폴더에서 읽고, 없는데 앱 폴더에
+ * 쓸 수 없으면(Vercel 함수는 읽기 전용) 임시 폴더에 받는다.
+ */
+export function modelDir(
+  spec: LocalSpec,
+  root = process.cwd(),
+  temp = tmpdir(),
+) {
+  const own = path.join(root, ".cache", "models", spec.revision);
+  if (existsSync(path.join(own, spec.id, "onnx", modelFiles[spec.dtype])))
+    return own;
+  try {
+    mkdirSync(own, { recursive: true });
+    accessSync(own, constants.W_OK);
+    return own;
+  } catch {
+    return path.join(temp, "tripmate", "models", spec.revision);
+  }
+}
+
 export type Extract = (texts: string[]) => Promise<number[][]>;
 export type Loader = (spec: LocalSpec) => Promise<Extract>;
 type Fetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -83,9 +112,12 @@ const loadTransformers: Loader = async (spec) => {
   const { env, pipeline } = await import("@huggingface/transformers");
   // 라이브러리 내부의 파일 확인은 revision 옵션을 넘겨받지 못해 main을 조회한다.
   // 그래서 주소 틀에 커밋을 고정하고, 캐시 폴더를 커밋별로 나눈다.
-  env.cacheDir = path.join(process.cwd(), ".cache", "models", spec.revision);
+  env.cacheDir = modelDir(spec);
+  // "내려받은 파일만" 옵션은 로컬 모델이 꺼져 있으면 설정 오류를 낸다.
+  // 캐시 폴더의 배치(<id>/onnx/...)가 로컬 모델 폴더와 같으므로 그대로 가리킨다.
+  env.localModelPath = env.cacheDir;
   env.remotePathTemplate = `{model}/resolve/${encodeURIComponent(spec.revision)}/`;
-  env.allowLocalModels = false;
+  env.allowLocalModels = true;
   env.remoteHost = "https://huggingface.co/";
   env.fetch = onlyHuggingFace(fetch);
   const extractor = await cachedFirst((localOnly) =>
