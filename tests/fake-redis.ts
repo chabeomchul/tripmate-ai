@@ -377,6 +377,11 @@ export async function fakeRedis(token = "test-only-token") {
     if (req.url === "/pipeline" || req.url === "/multi-exec") {
       if (!Array.isArray(parsed))
         return send(400, { error: "ERR failed to parse pipeline" });
+      // 트랜잭션은 명령 하나가 거절되면 아무것도 적용하지 않는다.
+      const rejected = (command: unknown) =>
+        Array.isArray(command) && failure?.(command.map(String));
+      if (req.url === "/multi-exec" && parsed.some(rejected))
+        return send(400, { error: "EXECABORT 주입한 실패" });
       // 각 명령은 await 없이 이어 실행하므로 multi-exec 중간에 다른 요청이 끼지 않는다.
       return send(200, parsed.map(reply));
     }

@@ -86,6 +86,13 @@ test("모음 자료와 실패 주입", async () => {
   redis.failWhen(([name]) => name === "SET");
   assert.ok((await run("SET", "a", "1")).error);
   assert.deepEqual(await run("PING"), { result: "PONG" });
+  const both = [
+    ["SET", "t1", "1"],
+    ["SET", "t2", "2"],
+  ];
+  redis.failWhen(([, key]) => key === "t2");
+  assert.match((await request(both, "/multi-exec")).body.error, /EXECABORT/);
+  assert.deepEqual(await run("EXISTS", "t1"), { result: 0 });
   redis.setDown(true);
   assert.equal((await request(["PING"])).status, 500);
 });

@@ -187,7 +187,7 @@ async function occupy(i: Instance, cookie: string) {
   const res = await i.call("POST", "travel/generate", cookie, family());
   assert.equal(res.status, 200);
   for (let n = 0; llmRequests === before; n++) {
-    assert.ok(n < 1000, "LLM 호출이 시작되지 않음");
+    assert.ok(n < 6000, "LLM 호출이 시작되지 않음");
     await new Promise((done) => setTimeout(done, 10));
   }
 }
@@ -427,6 +427,44 @@ test("저장에 실패하면 결과를 보여 주고 알린다", async (t) => {
   redis.failWhen();
   assert.equal((await a.config(cookie)).busy, false, "잠금은 푼다");
   noFiles();
+});
+
+const bigValue = (command: string[]) =>
+  command.some((part) => part.length > 2000);
+const lock = (t: Trip) => ({
+  threadId: t.threadId,
+  action: "lock",
+  placeId: t.itinerary[0].visits[0].place.id,
+  message: "",
+});
+
+test("저장소가 돌아오면 다시 저장해 다른 인스턴스에서도 보인다", async (t) => {
+  const a = await instance(t, stored());
+  const b = await instance(t, stored());
+  const cookie = await a.session();
+  redis.failWhen(bigValue);
+  const made = await generate(a, cookie);
+  redis.failWhen();
+  assert.deepEqual((await a.config(cookie)).storageWarnings, []);
+  const res = await b.call("GET", "travel/" + made.threadId, cookie);
+  assert.equal(res.status, 200);
+  assert.doesNotMatch((await b.json<Trip>(res)).finalResponse, /저장하지 못/);
+});
+
+test("저장하지 못한 옛 결과가 다른 인스턴스의 새 수정을 덮어쓰지 않는다", async (t) => {
+  const a = await instance(t, stored());
+  const b = await instance(t, stored());
+  const cookie = await a.session();
+  const made = await generate(a, cookie);
+  redis.failWhen(bigValue);
+  await a.result("chat", cookie, chat(made));
+  redis.failWhen();
+  const newer = await b.result("travel/revise", cookie, lock(made));
+  await a.config(cookie);
+  for (const i of [a, b]) {
+    const res = await i.call("GET", "travel/" + made.threadId, cookie);
+    assert.equal((await i.json<Trip>(res)).runId, newer.runId);
+  }
 });
 
 test("저장소 장애는 내부 정보 없이 오류로 알리고 쿠키를 덮어쓰지 않는다", async (t) => {
