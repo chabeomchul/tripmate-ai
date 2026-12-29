@@ -64,14 +64,25 @@ export function isDuplicate(a: Item, b: Item) {
   const point = (i: Item) => ({ latitude: Number(i.mapy), longitude: Number(i.mapx) });
   return distance(point(a), point(b)) < 0.1;
 }
-/** 목록에서 상세 정보를 볼 후보를 고른다. 지역마다 돌아가며 뽑아 한 지역에 몰리지 않게 한다. */
-export function choosePool(items: Item[], drops: Map<string, number>, ratio = poolRatio) {
+/**
+ * 목록에서 상세 정보를 볼 후보를 고른다. 기존 자료에 있던 곳(previous)은 모두 넣고,
+ * 남은 자리는 지역마다 돌아가며 뽑아 한 지역에 몰리지 않게 한다.
+ */
+export function choosePool(
+  items: Item[],
+  drops: Map<string, number>,
+  ratio = poolRatio,
+  previous: ReadonlySet<string> = new Set(),
+) {
   const drop = (reason: string) => void drops.set(reason, (drops.get(reason) ?? 0) + 1);
   const seen: Item[] = [];
   const queues = new Map<Category, Map<string, Candidate[]>>();
+  const known = (item: Item) => previous.has("tour-" + item.contentid);
+  // 같은 곳이 두 번 등록됐으면 기존 것을 남기도록 기존 장소를 먼저 본다.
   // 사진이 등록된 곳은 소개 정보도 충실한 편이라 먼저 본다. 사진 자체는 저장하지 않는다.
   const ordered = [...items].sort(
     (a, b) =>
+      Number(known(b)) - Number(known(a)) ||
       Number(!!b.firstimage) - Number(!!a.firstimage) ||
       (b.modifiedtime ?? "").localeCompare(a.modifiedtime ?? "") ||
       a.contentid.localeCompare(b.contentid),
@@ -94,8 +105,9 @@ export function choosePool(items: Item[], drops: Map<string, number>, ratio = po
     byRegion.set(region, [...(byRegion.get(region) ?? []), { item, category, region }]);
   }
   return categories.flatMap((category) => {
-    const lists = [...(queues.get(category)?.values() ?? [])];
-    const picked: Candidate[] = [];
+    const regional = [...(queues.get(category)?.values() ?? [])];
+    const picked = regional.flat().filter((c) => known(c.item));
+    const lists = regional.map((list) => list.filter((c) => !known(c.item)));
     const size = Math.round(goals[category] * ratio);
     for (let turn = 0; picked.length < size && lists.some((l) => l.length > turn); turn++)
       for (const list of lists) if (list[turn] && picked.length < size) picked.push(list[turn]);
@@ -103,13 +115,17 @@ export function choosePool(items: Item[], drops: Map<string, number>, ratio = po
   });
 }
 type Scored = { place: Place; quality: number; code: string };
-/** 정보가 충실한 곳부터 고르되, 이미 많이 고른 지역과 세부 분류는 순위를 낮춘다. */
-export function choosePlaces(scored: Scored[]): Place[] {
+/**
+ * 기존 자료에 있던 곳(previous)을 먼저 고르고, 빈자리는 정보가 충실한 곳부터 채운다.
+ * 이미 많이 고른 지역과 세부 분류는 순위를 낮춘다.
+ */
+export function choosePlaces(scored: Scored[], previous: ReadonlySet<string> = new Set()): Place[] {
   return categories.flatMap((category) => {
-    const left = scored.filter((s) => s.place.category === category);
+    const found = scored.filter((s) => s.place.category === category);
     const picked: Scored[] = [];
     const varied = category !== "restaurant" && category !== "cafe" && category !== "hotel";
-    while (left.length && picked.length < goals[category]) {
+    const groups = [true, false].map((old) => found.filter((s) => previous.has(s.place.id) === old));
+    for (const left of groups) while (left.length && picked.length < goals[category]) {
       const value = (s: Scored) =>
         s.quality -
         0.25 * picked.filter((p) => p.place.region === s.place.region).length -
@@ -121,6 +137,16 @@ export function choosePlaces(scored: Scored[]): Place[] {
     }
     return picked.map((s) => s.place);
   });
+}
+
+type Named = Pick<Place, "id" | "name">;
+/** 지난 자료와 비교해 새로 들어오고 빠진 장소의 이름. 이름이 바뀌어도 id가 같으면 같은 곳이다. */
+export function changes(before: Named[], after: Named[]) {
+  const only = (list: Named[], other: Named[]) => {
+    const ids = new Set(other.map((p) => p.id));
+    return list.filter((p) => !ids.has(p.id)).map((p) => p.name);
+  };
+  return { added: only(after, before), removed: only(before, after) };
 }
 
 export type Result = {
@@ -141,6 +167,7 @@ export async function collect(
   dir: string,
   log: (line: string) => void = () => {},
   now = () => new Date(),
+  previous: ReadonlySet<string> = new Set(),
 ): Promise<Result> {
   const failures: Result["failures"] = [];
   let failedInRow = 0;
@@ -211,7 +238,7 @@ export async function collect(
     items.push(...found);
   }
   const drops = new Map<string, number>();
-  const pool = choosePool(items, drops);
+  const pool = choosePool(items, drops, poolRatio, previous);
   log(`상세 정보를 확인할 후보 ${pool.length}곳`);
   const usable = new Map<string, Raw>();
   for (const [index, { item }] of pool.entries()) {
@@ -231,7 +258,7 @@ export async function collect(
       if ("drop" in result) rejected.set(result.drop, (rejected.get(result.drop) ?? 0) + 1);
       else scored.push({ ...result, code: raw.list.lclsSystm3 });
     }
-    const places = choosePlaces(scored);
+    const places = choosePlaces(scored, previous);
     const missing = places.filter((p) => !usable.get(p.id)!.common);
     if (!missing.length) {
       for (const [reason, n] of rejected) drops.set(reason, (drops.get(reason) ?? 0) + n);

@@ -9,7 +9,7 @@ import { parsePlaces, placeSchema } from "@/lib/rag/places";
 import type { Place } from "@/types";
 import raws from "./fixtures/tour-responses.json";
 import { createClient, decodeKey, TourError, type Client, type Item, type Operation } from "../scripts/tour/client";
-import { choosePlaces, choosePool, collect, goals, isDuplicate, openUsage, today } from "../scripts/tour/collect";
+import { changes, choosePlaces, choosePool, collect, goals, isDuplicate, openUsage, today } from "../scripts/tour/collect";
 import { convert, listProblem, regionOf, type Raw } from "../scripts/tour/convert";
 
 const checkedAt = "2026-12-26";
@@ -286,4 +286,55 @@ test("고르기: 종류별 목표를 지키고 지역이 몰리지 않으며 충
   }
   assert.ok(places.every((p) => !p.estimated!.includes("hours")));
   assert.equal(Object.values(goals).reduce((a, b) => a + b), 300);
+});
+
+const restaurant = (n: number, modifiedtime: string, title = `식당${n}번`): Item => ({
+  contentid: String(n), contenttypeid: "39", title, lclsSystm3: "FD010100", modifiedtime,
+  addr1: `제주특별자치도 제주시 애월읍 길 ${n}`, mapy: "33.45", mapx: "126.35",
+});
+/** 음식점만 돌려주는 서비스 */
+const restaurants = (items: Item[]): Client => ({
+  async call(op, params) {
+    if (op === "areaBasedList2") {
+      const found = params.contentTypeId === "39" ? items : [];
+      return { items: found, totalCount: found.length };
+    }
+    const info: Item = op === "detailIntro2" ? { opentimefood: "10:00~20:00" } : {};
+    return { items: [info], totalCount: 1 };
+  },
+});
+
+test("갱신: 아직 유효한 기존 장소는 새 장소에 밀리지 않고, 빠진 자리만 새로 채운다", () =>
+  temporary(async (dir) => {
+    // 기존 70곳은 수정일이 오래되어, 새 장소 200곳이 있으면 상세 확인 후보에도 들지 못한다.
+    const kept = Array.from({ length: goals.restaurant }, (_, i) => restaurant(i + 1000, "20250101000000"));
+    const newer = Array.from({ length: 200 }, (_, i) => restaurant(i + 1, "20261201000000"));
+    const previous = new Set(kept.map((i) => "tour-" + i.contentid));
+    kept[0] = { ...kept[0], title: "식당1000번(폐업)" };
+    kept[1] = { ...kept[1], addr1: "부산광역시 사하구" };
+    const { places, drops } = await collect(restaurants([...newer, ...kept]), dir, undefined, now, previous);
+    const ids = places.map((p) => p.id);
+    assert.equal(ids.length, goals.restaurant);
+    assert.deepEqual(
+      [...previous].filter((id) => !ids.includes(id)),
+      ["tour-1000", "tour-1001"],
+      "폐업·주소 오류만 빠진다",
+    );
+    assert.equal(ids.filter((id) => !previous.has(id)).length, 2);
+    assert.equal(drops.get("폐업·휴업 표시"), 1);
+  }));
+
+test("갱신: 기존 장소와 같은 곳이 새로 등록되면 기존 것을 남긴다", () => {
+  const old = restaurant(2, "20250101000000", "같은식당");
+  const copy = restaurant(1, "20261201000000", "같은식당");
+  const pool = choosePool([copy, old], new Map(), 2.5, new Set(["tour-2"]));
+  assert.deepEqual(pool.map((c) => c.item.contentid), ["2"]);
+});
+
+test("갱신: 추가·삭제된 장소를 id로 비교해 이름을 알린다", () => {
+  const place = (id: string, name: string) => ({ id, name });
+  assert.deepEqual(
+    changes([place("tour-1", "가"), place("tour-2", "나")], [place("tour-2", "나 새 이름"), place("tour-3", "다")]),
+    { added: ["다"], removed: ["가"] },
+  );
 });
