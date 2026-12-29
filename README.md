@@ -93,6 +93,22 @@ pnpm.cmd build; pnpm.cmd start
 - 서버가 잠들거나 다시 켜지면 저장한 일정이 사라집니다.
 - `main`에 올려도 저절로 배포되지 않습니다. Render 화면에서 직접 다시 배포합니다.
 
+## 실제 AI 버전 공유 (Cloudflare Tunnel)
+
+실제 Claude와 로컬 임베딩은 내 PC에서 실행하고, 임시 주소로 다른 사람에게 보여 줍니다. 서버 비용, 카드, Cloudflare 계정이 필요 없습니다. Render 무료 서버는 메모리가 512MB라 검색 중 600MB쯤 쓰는 이 구성을 올릴 수 없습니다.
+
+```powershell
+winget install --id Cloudflare.cloudflared   # 처음 한 번
+pnpm.cmd search:prepare                      # 처음 한 번: 임베딩 모델을 받고 장소를 색인
+pnpm.cmd build; pnpm.cmd start               # 첫 번째 창
+pnpm.cmd share                               # 두 번째 창: https://….trycloudflare.com 주소가 나옵니다
+```
+
+- **주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** 로그인과 횟수 제한이 없으니 아는 사람에게만 알리고 Anthropic 콘솔에서 월 사용 한도를 정하세요.
+- 정해진 이메일만 들어오게 하려면 `cloudflared tunnel --url http://localhost:3000 --allowed-mail 이메일`로 실행합니다.
+- PC와 두 창이 켜져 있을 때만 열립니다. `share` 창에서 Ctrl+C를 누르면 바로 닫히고, 다시 실행하면 주소가 바뀝니다.
+- [임시 주소](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)는 시험용이라 가동을 보장하지 않습니다.
+
 ## 실행 모드
 
 | 모드                   | 일정 생성·채팅     | 장소 검색                      | 필요한 키                        | 비용         |

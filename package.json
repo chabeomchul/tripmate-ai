@@ -8,6 +8,8 @@
     "start": "next start -H localhost",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
+    "share": "cloudflared tunnel --url http://localhost:3000",
+    "search:prepare": "node --env-file-if-exists=.env.local --import tsx scripts/prepare-search.ts",
     "places:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-places.ts",
     "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts src/stores/*.test.ts"
   },
