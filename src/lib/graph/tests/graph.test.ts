@@ -420,8 +420,6 @@ test("음식점이 두 곳인 날은 저녁에 먹고, 다른 날을 바꿔도 �
     }
     const b = await c.chat("둘째 날을 실내로 바꿔줘");
     valid(b);
-    // 예산을 넘어 재조정하면 여행 전체를 다시 짜는 것이 기존 규칙이다.
-    if (b.retryCount) continue;
     preserved++;
     assert.deepEqual(
       [b.itinerary[0], b.itinerary[2]],
@@ -429,4 +427,29 @@ test("음식점이 두 곳인 날은 저녁에 먹고, 다른 날을 바꿔도 �
     );
   }
   assert.ok(checked > 0 && preserved > 0);
+});
+
+test("한 곳 교체가 예산을 넘어 재조정돼도 다른 날과 숙소는 그대로다", async () => {
+  const first = await conversation().start({ children: 1, budget: 800000 });
+  valid(first);
+  // 남는 예산이 없게 맞춰, 더 비싼 곳으로 바꾸면 반드시 예산을 넘게 한다.
+  const budget = first.budgetSummary.total;
+  let retried = 0;
+  for (const { day, index } of first.itinerary.flatMap((d) =>
+    d.visits.map((_, index) => ({ day: d.day, index })),
+  )) {
+    const c = conversation();
+    const a = await c.start({ children: 1, budget });
+    valid(a);
+    const target = ids(a, day)[index];
+    if (!target) continue;
+    const b = await c.act("replace", target);
+    retried += b.retryCount;
+    const others = (t: Trip) => t.itinerary.filter((d) => d.day !== day);
+    assert.deepEqual(others(b), others(a), b.finalResponse);
+    assert.equal(b.hotel?.id, a.hotel?.id);
+    if (b.isValid && !b.restored) assert.ok(!ids(b).includes(target));
+    else assert.deepEqual(ids(b), ids(a), "못 바꾸면 이전 일정을 지킨다");
+  }
+  assert.ok(retried > 0, "예산 초과 재조정을 거치지 않음");
 });

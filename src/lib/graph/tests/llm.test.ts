@@ -334,6 +334,61 @@ test("대화 수정은 모델이 다른 날을 바꿔도 요청하지 않은 날
   assert.equal(b.itinerary[1].visits.length, a.itinerary[1].visits.length + 1);
 });
 
+for (const cause of ["예산 초과", "검색 외 장소"])
+  test(`대화 수정이 재조정돼도 요청하지 않은 날과 숙소를 보존한다: ${cause}`, async () => {
+    respond();
+    const session = "llm-scope-" + cause;
+    const total = trip((await run(session)).result).budgetSummary.total;
+    const a = trip(
+      (
+        await run(session, {
+          preferences: { ...start.preferences, budget: total + 30000 },
+        })
+      ).result,
+    );
+    assert.ok(a.isValid, a.finalResponse);
+    const target = a.itinerary[1].visits[0].place.id;
+    const used = a.itinerary.flatMap((d) => d.visits.map((v) => v.place.id));
+    let plans = 0;
+    respond({ replacePlaceIds: [target] }, (b) => {
+      if (schemaOf(b) !== "itinerary_plan") return null;
+      const { candidates, current } = payload(b);
+      const indoor = (candidates as Candidate[])
+        .filter((c) => c.category === "indoor" && !used.includes(c.id))
+        .sort((x, y) => x.cost - y.cost);
+      const next = structuredClone(current);
+      const retry = plans++ > 0;
+      next[1].visits[0].placeId = retry
+        ? indoor[0].id
+        : cause === "예산 초과"
+          ? (candidates as Candidate[])
+              .filter((c) => c.category !== "hotel" && !used.includes(c.id))
+              .sort((x, y) => y.cost - x.cost)[0].id
+          : "made-up-id";
+      // 재시도에서 모델이 다른 날과 숙소까지 바꾸려 한다.
+      if (retry) {
+        next[0].visits.reverse();
+        next[2].visits.pop();
+      }
+      const hotel = (candidates as Candidate[]).findLast(
+        (c) => c.category === "hotel" && c.id !== a.hotel!.id,
+      );
+      return { json: { hotelId: hotel?.id ?? null, days: next } };
+    });
+    const { result } = await run(session, {
+      threadId,
+      action: "chat",
+      message: "둘째 날 첫 장소를 바꿔줘",
+    });
+    const b = trip(result);
+    assert.ok(b.isValid, b.finalResponse);
+    assert.equal(b.retryCount, 1, b.finalResponse);
+    assert.notEqual(b.itinerary[1].visits[0].place.id, target);
+    assert.deepEqual(b.itinerary[0], a.itinerary[0]);
+    assert.deepEqual(b.itinerary[2], a.itinerary[2]);
+    assert.equal(b.hotel?.id, a.hotel?.id);
+  });
+
 test("인증 오류는 Mock으로 대체되지 않고 로그에 키를 남기지 않으며, 다음 요청은 복구된다", async () => {
   reply = () => ({ status: 401 });
   const failed = await run("llm-auth");

@@ -11,6 +11,7 @@ import { places } from "@/lib/rag";
 import {
   availableOn,
   interestCategories,
+  isPartialEdit,
   matchesReplacement,
   matchesWanted,
 } from "./rules";
@@ -59,6 +60,8 @@ export type PlanInput = {
   editDays: number[];
   targets: Record<number, number>;
   strategy: Strategy | null;
+  /** 일부 날만 바꾸는 요청이면 여행 전체에 영향을 주는 숙소를 바꾸지 않는다. */
+  keepHotel: boolean;
   /** 이번 요청 전 일정에 있던 장소. 교체 결과가 새 장소인지 판단할 때 쓴다. */
   previousIds: Set<string>;
 };
@@ -66,6 +69,7 @@ export function planInput(state: State): PlanInput {
   const top = Math.max(...state.search.hits.map((h) => h.score), 0.0001);
   return {
     ...state,
+    keepHotel: isPartialEdit(state),
     scores: new Map(
       state.search.hits.map((h) => [h.place.id, Math.max(0, h.score) / top]),
     ),
@@ -417,7 +421,7 @@ export function planLocally(input: PlanInput): {
     while (summary().total > goal) {
       type Move = { saving: number; value: number; apply: () => void };
       const moves: Move[] = [];
-      if (hotel && p.includeHotel)
+      if (hotel && p.includeHotel && !input.keepHotel)
         for (const place of context)
           if (place.category === "hotel" && place.id !== hotel.id) {
             const saving = price(hotel, p) - price(place, p);
