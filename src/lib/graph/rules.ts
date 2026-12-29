@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   days,
   type Budget,
@@ -228,6 +229,22 @@ export function validateConstraints(
       if (ids !== expected) errors.push(`${d.day}일차 요청 외 일정 변경`);
     }
   return errors;
+}
+/**
+ * 기본 정보는 그대로 두고 일부 날만 바꾸는 요청인지 확인한다.
+ * 이런 요청은 재조정에서도 요청하지 않은 날과 숙소를 바꾸지 않는다.
+ */
+export function isPartialEdit({
+  committed,
+  preferences: p,
+  editDays,
+}: Pick<State, "committed" | "preferences" | "editDays">) {
+  return (
+    !!committed?.isValid &&
+    editDays.length > 0 &&
+    editDays.length < days(p) &&
+    isDeepStrictEqual(committed.preferences, p)
+  );
 }
 /** "2일차 …" 형식의 오류 또는 장소 이름으로 문제가 생긴 일차를 찾는다. */
 export function daysOfError(error: string, itinerary: Day[]): number[] {

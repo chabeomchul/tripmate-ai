@@ -35,6 +35,7 @@ import { applyPatch, categoriesNeeded } from "./request";
 import {
   closedDaysOf,
   daysOfError,
+  isPartialEdit,
   matchesWanted,
   minimumBudget,
   missingInterests,
@@ -524,7 +525,8 @@ export async function generateItinerary(
     (place) => place.id === plan.hotelId && place.category === "hotel",
   );
   const keepHotel =
-    state.hotel && !strategy?.preferFree && !constraints.lowCost;
+    state.hotel &&
+    (isPartialEdit(state) || (!strategy?.preferFree && !constraints.lowCost));
   const hotel = !needsHotel(state)
     ? null
     : keepHotel
@@ -732,17 +734,22 @@ export async function reviseItinerary(
     strategy.query = advice.query || strategy.query;
     strategy.explanation = advice.explanation || strategy.explanation;
   }
-  const wholeTrip = errors.some(
-    (e) =>
-      /^예산 초과|^고정/.test(e) ||
-      (!/숙소/.test(e) && !daysOfError(e, itinerary).length),
+  // 일부 날만 바꾸는 요청은 그 안에서 해결한다. 날을 정하지 않은 추가 요청만 다른 날에도 넣어 본다.
+  const partial = isPartialEdit(state);
+  const wholeTrip = errors.some((e) =>
+    partial
+      ? /^요청 장소 부족/.test(e)
+      : /^예산 초과|^고정/.test(e) ||
+        (!/숙소/.test(e) && !daysOfError(e, itinerary).length),
   );
   const editDays = wholeTrip
     ? dayNumbers(state.preferences)
-    : unique([
-        ...state.editDays,
-        ...errors.flatMap((e) => daysOfError(e, itinerary)),
-      ]).sort();
+    : partial
+      ? state.editDays
+      : unique([
+          ...state.editDays,
+          ...errors.flatMap((e) => daysOfError(e, itinerary)),
+        ]).sort();
   return {
     update: {
       retryCount: state.retryCount + 1,
