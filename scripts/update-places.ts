@@ -4,7 +4,7 @@ import { categories } from "@/types";
 import { tourPlacesFile } from "@/lib/config";
 import { parsePlaces } from "@/lib/rag/places";
 import { createClient, decodeKey, operations, redact, TourError } from "./tour/client";
-import { collect, goals, openUsage, writeJson } from "./tour/collect";
+import { changes, collect, goals, openUsage, readJson, writeJson } from "./tour/collect";
 
 /** 개발계정 한도는 기능별 하루 1,000건이다. 다른 곳에서 쓴 호출을 감안해 조금 남긴다. */
 const dailyLimit = 950;
@@ -20,11 +20,15 @@ async function main() {
   const print = (line: string) => console.log(redact(line, key));
   const cache = path.join(process.cwd(), ".cache", "tour");
   const usage = await openUsage(cache, dailyLimit);
+  // 아직 유효한 기존 장소를 먼저 남긴다. 파일이 없으면 처음처럼 모두 새로 고른다.
+  const saved = await readJson<{ id: string; name: string }[]>(tourPlacesFile);
+  const previous = Array.isArray(saved) ? saved : [];
   const showCalls = () =>
     print("오늘 호출: " + operations.map((op) => `${op} ${usage.calls()[op] ?? 0}`).join(", "));
   try {
     const { places, drops, failures } = await collect(
-      createClient({ key, spend: usage.spend }), cache, print,
+      createClient({ key, spend: usage.spend }), cache, print, undefined,
+      new Set(previous.map((p) => p.id)),
     );
     const count = (values: string[]) =>
       [...new Set(values)].map((v) => `${v} ${values.filter((x) => x === v).length}`).join(", ");
@@ -42,6 +46,11 @@ async function main() {
     }
     const checked = parsePlaces(places);
     await writeJson(tourPlacesFile, checked);
+    if (previous.length) {
+      const { added, removed } = changes(previous, checked);
+      print(`추가 ${added.length}곳: ${added.join(", ") || "없음"}`);
+      print(`삭제 ${removed.length}곳: ${removed.join(", ") || "없음"}`);
+    }
     print(`저장: ${path.relative(process.cwd(), tourPlacesFile)}\nPLACE_DATA=tour로 바꾸고 서버를 다시 시작하면 이 자료를 씁니다.`);
     if (failures.length) print("실패한 곳은 다시 실행하면 이어서 받습니다.");
     return 0;
