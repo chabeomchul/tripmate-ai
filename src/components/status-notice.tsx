@@ -1,7 +1,11 @@
 "use client";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { describeMode, setupGuide } from "@/components/lib/ai-mode";
+import {
+  describeMode,
+  setupGuide,
+  storageGuide,
+} from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { Notice } from "@/components/ui/notice";
 import { useTripStore } from "@/stores/trip-store";
@@ -10,9 +14,27 @@ import { useTripStore } from "@/stores/trip-store";
 export function StatusNotice() {
   return (
     <>
+      <DatabaseNotice />
       <ModeNotice />
       <StorageNotice />
     </>
+  );
+}
+
+/** 저장할 곳이 없으면 키가 있어도 일정을 만들 수 없으므로 가장 먼저 알린다. */
+function DatabaseNotice() {
+  const missing = useTripStore((s) => s.config?.storage === "missing");
+  if (!missing) return null;
+  return (
+    <div role="status" className="border-b border-white">
+      <Notice
+        tone="warning"
+        className="rounded-none sm:px-6"
+        title={storageGuide.title}
+      >
+        {storageGuide.detail}
+      </Notice>
+    </div>
   );
 }
 
@@ -67,14 +89,21 @@ function ModeNotice() {
       </Notice>
     );
   if (!config) return null;
-  if (!config.configured)
+  const guide = config.configured ? null : setupGuide(config);
+  // 저장소만 빠져도 configured가 false다. 이때는 키가 빠졌다고 단정하지 않는다.
+  const unsure =
+    config.storage === "missing" &&
+    !config.invalidSettings?.length &&
+    !config.placeDataError;
+  if (guide)
     return (
       <Notice
         tone="warning"
         className="rounded-none sm:px-6"
-        title="AI 연결 설정이 필요합니다"
+        title={unsure ? "AI 키도 확인하세요" : "AI 연결 설정이 필요합니다"}
       >
-        {setupGuide(config)} 키가 없어도 자동으로 Mock으로 바꾸지 않습니다.
+        {guide} {unsure && "이미 넣었다면 그대로 두세요. "}키가 없어도 자동으로
+        Mock으로 바꾸지 않습니다.
       </Notice>
     );
   const { kind, title, detail } = describeMode(config);
