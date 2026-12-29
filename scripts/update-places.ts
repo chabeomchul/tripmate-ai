@@ -1,6 +1,6 @@
 // 한국관광공사 TourAPI에서 제주 장소를 받아 앱이 읽는 파일로 저장한다. 사용법은 README의 "장소 자료"에 있다.
 import path from "node:path";
-import { categories } from "@/types";
+import { categories, type Place } from "@/types";
 import { tourPlacesFile } from "@/lib/config";
 import { parsePlaces } from "@/lib/rag/places";
 import { createClient, decodeKey, operations, redact, TourError } from "./tour/client";
@@ -21,14 +21,13 @@ async function main() {
   const cache = path.join(process.cwd(), ".cache", "tour");
   const usage = await openUsage(cache, dailyLimit);
   // 아직 유효한 기존 장소를 먼저 남긴다. 파일이 없으면 처음처럼 모두 새로 고른다.
-  const saved = await readJson<{ id: string; name: string }[]>(tourPlacesFile);
+  const saved = await readJson<Place[]>(tourPlacesFile);
   const previous = Array.isArray(saved) ? saved : [];
   const showCalls = () =>
     print("오늘 호출: " + operations.map((op) => `${op} ${usage.calls()[op] ?? 0}`).join(", "));
   try {
-    const { places, drops, failures } = await collect(
-      createClient({ key, spend: usage.spend }), cache, print, undefined,
-      new Set(previous.map((p) => p.id)),
+    const { places, drops, failures, kept } = await collect(
+      createClient({ key, spend: usage.spend }), cache, print, undefined, previous,
     );
     const count = (values: string[]) =>
       [...new Set(values)].map((v) => `${v} ${values.filter((x) => x === v).length}`).join(", ");
@@ -38,6 +37,7 @@ async function main() {
     print("추정한 값: " + count(places.flatMap((p) => p.estimated ?? [])));
     print("제외: " + ([...drops].map(([reason, n]) => `${reason} ${n}`).join(", ") || "없음"));
     print(`실패 ${failures.length}건` + failures.slice(0, 20).map((f) => `\n  ${f.op} ${f.id}: ${f.message}`).join(""));
+    if (kept.length) print(`상세 정보를 받지 못해 이전 자료를 남긴 ${kept.length}곳: ${kept.join(", ")}`);
     showCalls();
     const empty = categories.filter((c) => !places.some((p) => p.category === c));
     if (places.length < minimum || empty.length) {
