@@ -9,7 +9,8 @@
 | LLM 호출         | `src/lib/ai/models.ts`           | `structured`, `structuredWithTools`, `toolLoop`, `publicError`                               |
 | 계산·검증        | `src/lib/engine.ts`              | `travel`, `schedule`, `budget`, `validate`                                                   |
 | API              | `src/app/api/[...path]/route.ts` | NDJSON, 세션                                                                                 |
-| 일정 저장        | `src/lib/storage.ts`             | `readTrip`, `readTrips`, `writeTrip`, `deleteTrip`, `addRun`                                 |
+| 일정 저장        | `src/lib/store/index.ts`         | `openStore()`이 돌려주는 `TripStore`(파일 또는 Redis)                                        |
+| 저장 형식        | `src/lib/storage.ts`             | `encodeTrip`, `decodeTrip`, `addRun`, 파일 읽기와 쓰기                                       |
 | RAG              | `src/lib/rag/index.ts`           | `places`, `ensureIndex()`, `search(opts)`                                                    |
 | Graph            | `src/lib/graph/index.ts`         | `runTrip({input, sessionId, threadId, runId, emit, signal?, committed?})`, `takeCommitted()` |
 
@@ -25,9 +26,9 @@
 - 요금: `FREE`, `PER_PERSON`, `PER_ROOM_PER_NIGHT`, `PER_VEHICLE_PER_DAY`, `PER_GROUP`
 - 교통비 추정: 렌터카 65,000원/일/5인, 택시 16,000원/구간/4인, 대중교통 성인 1,500원·아동 900원/구간. 예약 완료면 `transportPaid`.
 - `total`은 예산에 포함한 항목, `gross`는 전체, `outstanding = gross - paid`
-- 검증: 예산 초과, 숙소 누락·근거 없음, 기간·날짜, 빈 날짜, 검색 외 장소, 중복, 영업시간, 이동 시간, 종료 시각, 출발 여유, 고정 장소
+- 검증: 예산 초과, 숙소 누락·근거 없음, 기간·날짜, 빈 날짜, 검색 외 장소, 중복, 영업시간, 정기 휴무 요일, 이동 시간, 종료 시각, 출발 여유, 고정 장소
 
-알려진 단순화: 실제 도로·교통 상황, 요일별 휴무, 식사 시간대는 계산하지 않습니다. 공항이 아닌 출발·도착지는 장소 이름이 정확히 일치할 때만 위치를 알며, 아니면 공항 기준으로 추정하고 그 사실을 오류 목록에 남깁니다.
+알려진 단순화: 실제 도로·교통 상황, 명절과 특정 날짜 휴무는 계산하지 않습니다. 공항이 아닌 출발·도착지는 장소 이름이 정확히 일치할 때만 위치를 알며, 아니면 공항 기준으로 추정하고 그 사실을 오류 목록에 남깁니다.
 
 ## LLM과 임베딩
 
@@ -74,7 +75,8 @@ Mock의 평가 수치는 이 20문항을 보고 조정한 결과라 실제보다
 
 - API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 응답이나 파일로 직렬화할 때 OpenAI·Anthropic·TourAPI 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
 - debug 꺼짐: 검색 실험실·지식 조회 403, 로그는 요약 필드만, 결과의 `context`·`executionLogs`·`raw` 비움
-- 세션: HttpOnly 쿠키 1년, 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음, 동시 실행은 세션당 1건(409)·서버 전체 3건(429)
+- 세션: HttpOnly 쿠키 1년. 동시 실행은 세션당 1건(409)·전체 3건(429)이며, Redis를 쓰면 여러 함수가 이 한도를 함께 셈. 파일 저장은 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음
 - 저장 방식: `config()`의 `storage`가 `file`, `redis`, `missing` 중 하나. 조건은 [ARCHITECTURE](ARCHITECTURE.md#일정-저장) 참고
-- 파일 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1. 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
+- 파일 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1
+- 보존(파일과 Redis 공통): 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
 - 저장 실패: 결과를 돌려주면서 `finalResponse`와 `storageWarnings`로 알림. 메모리에 두었다가 다음 `GET /api/config`나 같은 일정의 변경 때 다시 저장

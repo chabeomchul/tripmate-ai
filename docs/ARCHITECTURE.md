@@ -100,27 +100,45 @@ sequenceDiagram
   A-->>B: 로그 … 결과 (previousItinerary 포함)
 ```
 
+## 배포와 장소 갱신
+
+```mermaid
+flowchart LR
+  T[(TourAPI)] -->|매주 월요일| A[GitHub Actions<br/>받기 · 검사]
+  A -->|통과하면 커밋| M[main]
+  M -->|자동 배포| V[Vercel 빌드<br/>모델 · 색인 준비]
+  V --> F[Vercel 함수<br/>실제 Claude · 로컬 임베딩]
+  F <--> K[(Upstash Redis)]
+  M -.->|직접 배포| R[Render 체험판<br/>Mock · 파일 저장]
+```
+
+- Vercel: `vercel.json`이 빌드 때 `search:prepare`로 모델과 색인을 만들고, `next.config.ts`가 이를 함수에 싣습니다. 함수는 300초에 강제로 멈추므로 앱은 4분 30초에 먼저 끝냅니다.
+- 장소 갱신: `.github/workflows/update-places.yml`이 자료를 받아 개수와 Mock 일정 생성을 검사한 뒤 `main`에 커밋합니다. 실패하면 커밋하지 않으므로 기존 자료를 계속 씁니다.
+
 ## 일정 저장
 
-저장 방식은 `config()`의 `storage` 값으로 정합니다.
+`src/lib/store`가 파일과 Redis를 같은 모양(`TripStore`)으로 감쌉니다. 저장 방식은 `config()`의 `storage` 값으로 정합니다.
 
-| `storage` | 조건                              | 동작                                      |
-| --------- | --------------------------------- | ----------------------------------------- |
-| `redis`   | Redis 주소와 토큰이 있음          | Upstash Redis에 저장                      |
-| `missing` | Redis 변수가 없고 `VERCEL`이 있음 | 저장할 곳이 없어 생성 요청을 503으로 거절 |
-| `file`    | 그 밖(내 PC, Render)              | JSON 파일에 저장                          |
+| `storage` | 조건                                                                     | 동작                                      |
+| --------- | ------------------------------------------------------------------------ | ----------------------------------------- |
+| `redis`   | Redis 주소와 토큰이 있음                                                 | Upstash Redis에 저장                      |
+| `missing` | Redis 주소와 토큰 중 하나만 있음, 또는 Redis 변수가 없고 `VERCEL`이 있음 | 저장할 곳이 없어 생성 요청을 503으로 거절 |
+| `file`    | 그 밖(내 PC, Render)                                                     | JSON 파일에 저장                          |
 
 Vercel 함수는 `/tmp`에만 쓸 수 있고 그 내용도 오래 남지 않아 파일 저장을 쓰지 않습니다. `VERCEL`은 Vercel 프로젝트에서 시스템 환경 변수 사용이 켜져 있을 때만 들어옵니다.
 
 ### Redis 저장
 
 - 변수: `KV_REST_API_URL`과 `KV_REST_API_TOKEN`을 읽고, 없으면 `UPSTASH_REDIS_REST_URL`과 `UPSTASH_REDIS_REST_TOKEN`을 읽습니다.
-- 요청: 새 패키지 없이 `fetch`로 [REST API](https://upstash.com/docs/redis/features/restapi)를 부릅니다. 명령 하나는 `POST {url}`, 여러 개는 `POST {url}/pipeline`에 JSON 배열로 보내고, 토큰은 `Authorization: Bearer` 헤더에 넣습니다. 응답은 `{ result }` 또는 `{ error }`입니다.
+- 요청: 새 패키지 없이 `fetch`로 [REST API](https://upstash.com/docs/redis/features/restapi)를 부릅니다. 명령 하나는 `POST {url}`, 여러 개는 `/pipeline`, 한꺼번에 적용할 것은 `/multi-exec`에 JSON 배열로 보내고, 토큰은 `Authorization: Bearer` 헤더에 넣습니다. 응답은 `{ result }` 또는 `{ error }`입니다.
 - 한도: 무료 요금제는 250MB, 월 명령 50만 건, 요청 한 건 10MB입니다. 파이프라인 안의 명령도 하나씩 셉니다.
+- 일정: `trip:<세션>:<일정>`에 파일과 같은 형식을 gzip으로 줄여 넣습니다. 목록은 `trips:<세션>` 해시에 실행 요약만 따로 두고, 둘을 한 트랜잭션으로 씁니다. 키 이름은 모두 `tripmate:v1:`로 시작하고 쿠키와 일정 ID는 해시만 씁니다. 만료 시간은 두지 않습니다.
+- 잠금: 함수가 여러 개 떠도 세션당 1건, 전체 3건만 실행하도록 `lock:<세션>`과 `slot:<번호>`를 잡습니다. 함수가 강제로 멈춰도 310초 뒤 저절로 풀립니다.
+- 저장 실패: 결과를 그 함수의 메모리에 두었다가 다시 저장합니다. 그사이 다른 함수가 같은 일정을 바꿨으면 덮어쓰지 않습니다.
 
 ### 파일 저장
 
-`src/lib/storage.ts`가 일정 하나를 JSON 파일 하나로 저장합니다. 원본은 파일이고, 서버 메모리에는 목록과 아직 저장하지 못한 일정만 둡니다.
+`src/lib/store/file.ts`가 `src/lib/storage.ts`를 써서 일정 하나를 JSON 파일 하나로 저장합니다. 형식과 검증은 Redis와 함께 씁니다. 원본은 파일이고, 서버 메모리에는 목록과 아직 저장하지 못한 일정만 둡니다.
 
 - 내용: 형식 버전, 화면용 실행 결과(`runs`), 다음 변경이 출발할 그래프 상태(`committed`). 대화로 받은 조건은 `committed`에만 있어 둘 다 필요합니다.
 - LangGraph의 `MemorySaver`는 실행 한 번 동안만 씁니다. 실행이 끝나면 `takeCommitted`로 확정 상태를 꺼내 파일에 저장하고 메모리에서 지웁니다.
