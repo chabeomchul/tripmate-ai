@@ -10,6 +10,8 @@ permissions:
   contents: write
 jobs:
   update:
+    # 다른 브랜치에서 직접 실행하면 병합하지 않은 커밋까지 main에 올라가므로 막는다.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -50,5 +52,11 @@ jobs:
           git add "$file"
           git commit -m "Update Jeju places from TourAPI ($(TZ=Asia/Seoul date +%F))"
           gh auth setup-git
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # 그사이 다른 push가 끼면 다시 합쳐 올린다. 장소 파일이 충돌하면 pull에서 바로 실패한다.
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            echo "push 실패 ($attempt/3)"
+            sleep 5
+          done
+          exit 1
