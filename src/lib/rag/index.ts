@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Document } from "@langchain/core/documents";
 import { OpenAIEmbeddings } from "@langchain/openai";
@@ -28,7 +29,11 @@ function create(kind: "mock" | "local" | "openai", model: string) {
     ? new LocalEmbeddings(spec)
     : new OpenAIEmbeddings({ model, apiKey: process.env.OPENAI_API_KEY });
   return {
-    index: new RagIndex({ places, model, cacheKey, embeddings, cacheDir: cacheDirFor(root, cacheKey) }),
+    index: new RagIndex({
+      places, model, cacheKey, embeddings,
+      cacheDir: cacheDirFor(root, cacheKey),
+      fallbackDir: cacheDirFor(path.join(tmpdir(), "tripmate", "embeddings"), cacheKey),
+    }),
     bonusScale: spec?.bonusScale ?? 1,
   };
 }
