@@ -75,5 +75,6 @@ Mock의 평가 수치는 이 20문항을 보고 조정한 결과라 실제보다
 - API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 응답이나 파일로 직렬화할 때 OpenAI·Anthropic·TourAPI 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
 - debug 꺼짐: 검색 실험실·지식 조회 403, 로그는 요약 필드만, 결과의 `context`·`executionLogs`·`raw` 비움
 - 세션: HttpOnly 쿠키 1년, 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음, 동시 실행은 세션당 1건(409)·서버 전체 3건(429)
-- 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1. 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
+- 저장 방식: `config()`의 `storage`가 `file`, `redis`, `missing` 중 하나. 조건은 [ARCHITECTURE](ARCHITECTURE.md#일정-저장) 참고
+- 파일 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1. 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
 - 저장 실패: 결과를 돌려주면서 `finalResponse`와 `storageWarnings`로 알림. 메모리에 두었다가 다음 `GET /api/config`나 같은 일정의 변경 때 다시 저장

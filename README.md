@@ -93,6 +93,36 @@ pnpm.cmd build; pnpm.cmd start
 - 서버가 잠들거나 다시 켜지면 저장한 일정이 사라집니다.
 - `main`에 올려도 저절로 배포되지 않습니다. Render 화면에서 직접 다시 배포합니다.
 
+## Vercel 배포 (실제 Claude + 로컬 임베딩)
+
+Vercel 무료(Hobby) 요금제에서 실제 Claude와 로컬 임베딩을 실행하고, 일정은 무료 Upstash Redis에 저장합니다. 화면 이름은 2026년 12월 공식 문서 기준입니다.
+
+> **이 앱에는 로그인이 없어, 주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** 아래 2번으로 막고, Anthropic 콘솔에서 월 사용 한도도 정하세요.
+
+1. **저장소 가져오기:** [vercel.com/new](https://vercel.com/new)에서 이 GitHub 저장소를 고릅니다. 목록에 없으면 **Adjust GitHub App Permissions**에서 권한을 줍니다. 키는 아직 넣지 않고 배포합니다.
+2. **접속 막기:** 프로젝트의 **Deployment Protection**에서 [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)을 켜고 **All Deployments**를 고릅니다. 무료입니다. 기본값인 Standard Protection은 운영 주소를 막지 않습니다. 공개하려면 비용 위험을 감수하고 이 보호를 끕니다.
+3. **Redis 연결:** [Upstash for Redis](https://vercel.com/marketplace/upstash/upstash-kv)에서 **Install**을 누르고 **Free** 요금제로 만든 뒤, 이 프로젝트의 Production에 연결합니다. `KV_REST_API_URL`과 `KV_REST_API_TOKEN`이 저절로 들어옵니다.
+4. **환경 변수:** 프로젝트의 [Environment Variables](https://vercel.com/docs/environment-variables/managing-environment-variables)에서 아래 값을 Production에 넣습니다. `ANTHROPIC_API_KEY`는 이 화면에서 직접 입력하고 종류를 **Secret**으로 고릅니다. 같은 화면의 **Enable access to System Environment Variables**도 켜져 있어야 앱이 Vercel에서 실행 중인지 압니다.
+5. **다시 배포:** **Deployments**에서 맨 위 배포의 `…` 메뉴를 열고 **Redeploy**를 누릅니다. 변수를 넣거나 바꾸면 [다시 배포해야](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project) 적용됩니다. 그 뒤로는 `main`에 push할 때마다 저절로 배포됩니다.
+
+```dotenv
+LLM_PROVIDER=anthropic
+EMBEDDING_PROVIDER=local
+PLACE_DATA=tour
+ENABLE_MOCK_MODE=false
+ENABLE_MOCK_SEARCH=false
+ENABLE_DEBUG_MODE=true
+```
+
+| 무료 한도                                                      | 내용                                                                                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [Vercel Hobby](https://vercel.com/docs/plans/hobby)            | 월 CPU 4시간, 메모리 360GB-시간, 함수 호출 100만 건. 함수 하나는 2GB, 300초까지. 넘으면 배포가 멈출 수 있고 저절로 풀리지 않습니다. |
+| [Upstash Free](https://upstash.com/docs/redis/overall/billing) | 250MB, 월 명령 50만 건, 월 전송량 10GB. 넘은 명령은 오류가 납니다.                                                                  |
+
+- Hobby는 [개인적, 비상업적 용도](https://vercel.com/legal/terms)로만 쓸 수 있습니다.
+- Upstash 무료 요금제는 카드가 필요 없습니다. Upstash 계정에 결제 수단을 등록하면 무료 데이터베이스가 유료 요금제로 바뀝니다. Vercel에서 설치할 때 카드를 요구하는지는 공식 문서에서 확인하지 못했으니, 요구하면 진행하지 말고 요금을 먼저 확인하세요.
+- Upstash 무료 데이터베이스는 약 30일 동안 요청이 없으면 [삭제됩니다](https://upstash.com/docs/redis/help/faq). 그 전에 메일로 두 번 알리고 백업을 남깁니다.
+
 ## 실제 AI 버전 공유 (Cloudflare Tunnel)
 
 실제 Claude와 로컬 임베딩은 내 PC에서 실행하고, 임시 주소로 다른 사람에게 보여 줍니다. 서버 비용, 카드, Cloudflare 계정이 필요 없습니다. Render 무료 서버는 메모리가 512MB라 검색 중 600MB쯤 쓰는 이 구성을 올릴 수 없습니다.
@@ -154,32 +184,35 @@ ENABLE_DEBUG_MODE=true
 
 ## 환경 변수
 
-| 이름                       | 기본값                            | 설명                                                                               |
-| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
-| `LLM_PROVIDER`             | `openai`                          | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai`                               |
-| `ANTHROPIC_API_KEY`        | 없음                              | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다.                               |
-| `ANTHROPIC_MODEL`          | `claude-opus-5-6`                 | Claude 공통 모델                                                                   |
-| `ANTHROPIC_PARSE_MODEL`    | `ANTHROPIC_MODEL`                 | 요청 해석                                                                          |
-| `ANTHROPIC_PLANNER_MODEL`  | `ANTHROPIC_MODEL`                 | 장소 검색 도구 호출, 일정 생성                                                     |
-| `ANTHROPIC_REVISION_MODEL` | `ANTHROPIC_MODEL`                 | 일정 재조정                                                                        |
-| `ANTHROPIC_CHAT_MODEL`     | `ANTHROPIC_MODEL`                 | 대화 변경 해석                                                                     |
-| `OPENAI_API_KEY`           | 없음                              | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다.               |
-| `OPENAI_MODEL`             | `gpt-4.1-mini`                    | OpenAI 공통 모델                                                                   |
-| `OPENAI_PARSE_MODEL`       | `OPENAI_MODEL`                    | 요청 해석                                                                          |
-| `OPENAI_PLANNER_MODEL`     | `OPENAI_MODEL`                    | 장소 검색 도구 호출, 일정 생성                                                     |
-| `OPENAI_REVISION_MODEL`    | `OPENAI_MODEL`                    | 일정 재조정                                                                        |
-| `OPENAI_CHAT_MODEL`        | `OPENAI_MODEL`                    | 대화 변경 해석                                                                     |
-| `EMBEDDING_PROVIDER`       | `openai`                          | 실제 검색의 임베딩: `local` 또는 `openai`. `ENABLE_MOCK_SEARCH=true`가 우선합니다. |
-| `LOCAL_EMBEDDING_MODEL`    | `Xenova/multilingual-e5-small`    | `local`에서 쓸 모델                                                                |
-| `OPENAI_EMBEDDING_MODEL`   | `text-embedding-3-small`          | `openai`에서 쓸 임베딩 모델                                                        |
-| `RAG_TOP_K`                | `20`                              | 검색 후보 수                                                                       |
-| `MAX_RETRY_COUNT`          | `2`                               | 재조정 한도                                                                        |
-| `ENABLE_DEBUG_MODE`        | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그                                                             |
-| `ENABLE_MOCK_MODE`         | `false`                           | `true`이면 LLM과 검색을 모두 Mock으로 실행                                         |
-| `ENABLE_MOCK_SEARCH`       | `false`                           | `true`이면 검색 임베딩만 Mock으로 실행                                             |
-| `TRIP_DATA_DIR`            | `.data`                           | 만든 일정을 저장할 폴더                                                            |
-| `PLACE_DATA`               | `sample`                          | 장소 자료: `sample`(예시 100곳) 또는 `tour`(TourAPI에서 받은 실제 장소)            |
-| `TOUR_API_KEY`             | 없음                              | `pnpm places:update`에서만 씁니다. 앱 실행에는 필요 없습니다.                      |
+| 이름                                                 | 기본값                            | 설명                                                                               |
+| ---------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
+| `LLM_PROVIDER`                                       | `openai`                          | 일정 생성과 채팅에 쓸 LLM: `anthropic` 또는 `openai`                               |
+| `ANTHROPIC_API_KEY`                                  | 없음                              | 서버 전용. `LLM_PROVIDER=anthropic`일 때 필요합니다.                               |
+| `ANTHROPIC_MODEL`                                    | `claude-opus-5-6`                 | Claude 공통 모델                                                                   |
+| `ANTHROPIC_PARSE_MODEL`                              | `ANTHROPIC_MODEL`                 | 요청 해석                                                                          |
+| `ANTHROPIC_PLANNER_MODEL`                            | `ANTHROPIC_MODEL`                 | 장소 검색 도구 호출, 일정 생성                                                     |
+| `ANTHROPIC_REVISION_MODEL`                           | `ANTHROPIC_MODEL`                 | 일정 재조정                                                                        |
+| `ANTHROPIC_CHAT_MODEL`                               | `ANTHROPIC_MODEL`                 | 대화 변경 해석                                                                     |
+| `OPENAI_API_KEY`                                     | 없음                              | 서버 전용. `LLM_PROVIDER=openai`이거나 실제 검색을 쓸 때 필요합니다.               |
+| `OPENAI_MODEL`                                       | `gpt-4.1-mini`                    | OpenAI 공통 모델                                                                   |
+| `OPENAI_PARSE_MODEL`                                 | `OPENAI_MODEL`                    | 요청 해석                                                                          |
+| `OPENAI_PLANNER_MODEL`                               | `OPENAI_MODEL`                    | 장소 검색 도구 호출, 일정 생성                                                     |
+| `OPENAI_REVISION_MODEL`                              | `OPENAI_MODEL`                    | 일정 재조정                                                                        |
+| `OPENAI_CHAT_MODEL`                                  | `OPENAI_MODEL`                    | 대화 변경 해석                                                                     |
+| `EMBEDDING_PROVIDER`                                 | `openai`                          | 실제 검색의 임베딩: `local` 또는 `openai`. `ENABLE_MOCK_SEARCH=true`가 우선합니다. |
+| `LOCAL_EMBEDDING_MODEL`                              | `Xenova/multilingual-e5-small`    | `local`에서 쓸 모델                                                                |
+| `OPENAI_EMBEDDING_MODEL`                             | `text-embedding-3-small`          | `openai`에서 쓸 임베딩 모델                                                        |
+| `RAG_TOP_K`                                          | `20`                              | 검색 후보 수                                                                       |
+| `MAX_RETRY_COUNT`                                    | `2`                               | 재조정 한도                                                                        |
+| `ENABLE_DEBUG_MODE`                                  | `false` (`.env.example`은 `true`) | 검색 실험실, 상세 로그                                                             |
+| `ENABLE_MOCK_MODE`                                   | `false`                           | `true`이면 LLM과 검색을 모두 Mock으로 실행                                         |
+| `ENABLE_MOCK_SEARCH`                                 | `false`                           | `true`이면 검색 임베딩만 Mock으로 실행                                             |
+| `TRIP_DATA_DIR`                                      | `.data`                           | 만든 일정을 저장할 폴더                                                            |
+| `KV_REST_API_URL`                                    | 없음                              | Upstash Redis REST 주소. 토큰과 함께 넣으면 일정을 파일 대신 Redis에 저장합니다.   |
+| `KV_REST_API_TOKEN`                                  | 없음                              | 서버 전용. Upstash Redis REST 토큰                                                 |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 없음                              | 위 두 변수가 없을 때 대신 읽는 이름                                                |
+| `PLACE_DATA`                                         | `sample`                          | 장소 자료: `sample`(예시 100곳) 또는 `tour`(TourAPI에서 받은 실제 장소)            |
+| `TOUR_API_KEY`                                       | 없음                              | `pnpm places:update`에서만 씁니다. 앱 실행에는 필요 없습니다.                      |
 
 역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
@@ -228,19 +261,29 @@ NDJSON은 한 줄에 JSON 하나입니다.
 
 실패하면 마지막 줄이 `{"type":"error","error":"..."}`입니다. HTTP 200이어도 마지막 줄의 `type`을 확인해야 합니다.
 
-| 상태 | 의미                                                          |
-| ---- | ------------------------------------------------------------- |
-| 400  | 입력 검증 실패                                                |
-| 401  | 세션 없음·만료                                                |
-| 403  | 다른 Origin, 또는 debug 꺼짐                                  |
-| 404  | 경로 없음, 해당 세션의 여행 아님                              |
-| 409  | 같은 세션의 요청이 진행 중                                    |
-| 429  | 서버 전체에서 일정 3개를 이미 실행 중                         |
-| 500  | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음          |
-| 502  | 검색·인덱싱 중 API 오류                                       |
-| 503  | 고른 LLM이나 검색에 필요한 키 없음, 또는 LLM·Mock 설정값 오류 |
+| 상태 | 의미                                                                                      |
+| ---- | ----------------------------------------------------------------------------------------- |
+| 400  | 입력 검증 실패                                                                            |
+| 401  | 세션 없음·만료                                                                            |
+| 403  | 다른 Origin, 또는 debug 꺼짐                                                              |
+| 404  | 경로 없음, 해당 세션의 여행 아님                                                          |
+| 409  | 같은 세션의 요청이 진행 중                                                                |
+| 429  | 서버 전체에서 일정 3개를 이미 실행 중                                                     |
+| 500  | 저장된 일정 파일이 깨졌거나 저장 폴더를 읽을 수 없음                                      |
+| 502  | 검색·인덱싱 중 API 오류                                                                   |
+| 503  | 고른 LLM이나 검색에 필요한 키 없음, LLM·Mock 설정값 오류, 또는 Vercel에서 Redis 변수 없음 |
 
 ### 일정 저장
+
+저장 위치는 환경 변수로 정해집니다.
+
+| 실행하는 곳              | 저장 위치                                 |
+| ------------------------ | ----------------------------------------- |
+| Redis 변수가 있음        | Upstash Redis                             |
+| Redis 변수가 없는 Vercel | 저장할 곳이 없어 일정 생성을 503으로 거절 |
+| 그 밖(내 PC, Render)     | 파일                                      |
+
+아래는 파일 저장 설명입니다. 세션 쿠키로 내 일정을 구분하는 것은 Redis에서도 같습니다.
 
 일정은 `.data/trips` 아래에 하나당 파일 하나로 저장되어 서버를 껐다 켜도 남고, 대화로 이어서 바꿀 수 있습니다. git에는 올라가지 않습니다.
 
