@@ -76,6 +76,8 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 }
 const isBusy = async (cookie: string) =>
   (await (await get("config", cookie)).json()).busy as boolean;
+/** Vercel의 300초보다 먼저 끝나는 앱의 실행 제한 */
+const limit = 270_000;
 const input = () => ({ preferences: family({ notes: "실내 위주" }) });
 
 for (const provider of ["anthropic", "openai"])
@@ -107,30 +109,30 @@ for (const provider of ["anthropic", "openai"])
       assert.equal(requests, sent);
     });
 
-test("5분이 지나면 이유를 알리고 끝나며 세션이 풀린다", async (t) => {
+test("4분 30초가 지나면 이유를 알리고 끝나며 세션이 풀린다", async (t) => {
   const cookie = await session();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const body = ndjson(await post("travel/generate", input().preferences, cookie));
   await until(() => requests === 1, "첫 LLM 호출");
-  t.mock.timers.tick(5 * 60_000 - 1);
-  assert.equal(await isBusy(cookie), true, "5분 전에는 계속 실행");
-  t.mock.timers.tick(1);
+  t.mock.timers.tick(limit - 5000);
+  assert.equal(await isBusy(cookie), true, "제한 전에는 계속 실행");
+  t.mock.timers.tick(5000);
   const [node, last] = (await body).slice(-2);
   assert.equal(last.type, "error");
-  assert.match((last as { error: string }).error, /5분/);
+  assert.match((last as { error: string }).error, /4분 30초/);
   assert.ok(node.type === "log" && node.log.status === "error");
-  assert.match(node.log.message!, /5분/, "멈춘 단계도 화면에 알린다");
+  assert.match(node.log.message!, /4분 30초/, "멈춘 단계도 화면에 알린다");
   assert.equal(await isBusy(cookie), false);
 });
 
-test("연결이 끊긴 실행도 5분 뒤 세션이 풀린다", async (t) => {
+test("연결이 끊긴 실행도 4분 30초 뒤 세션이 풀린다", async (t) => {
   const cookie = await session();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const res = await post("travel/generate", input().preferences, cookie);
   await until(() => requests === 1, "첫 LLM 호출");
   await res.body!.cancel();
   assert.equal(await isBusy(cookie), true, "끊겨도 실행은 계속");
-  t.mock.timers.tick(5 * 60_000);
+  t.mock.timers.tick(limit);
   await until(async () => !(await isBusy(cookie)), "세션 해제");
 });
 
@@ -147,7 +149,7 @@ test("서버 전체에서 동시에 3개까지만 실행한다", async (t) => {
   assert.equal(await isBusy(cookies[3]), false);
   assert.equal((await start(cookies[0])).status, 409, "같은 세션은 409");
   await until(() => requests === 3, "LLM 호출 3개");
-  t.mock.timers.tick(5 * 60_000);
+  t.mock.timers.tick(limit);
   await Promise.all(running.map((r) => r.text()));
   process.env.ENABLE_MOCK_MODE = "true";
   t.mock.timers.reset();
