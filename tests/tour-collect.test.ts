@@ -309,10 +309,12 @@ test("갱신: 아직 유효한 기존 장소는 새 장소에 밀리지 않고, 
     // 기존 70곳은 수정일이 오래되어, 새 장소 200곳이 있으면 상세 확인 후보에도 들지 못한다.
     const kept = Array.from({ length: goals.restaurant }, (_, i) => restaurant(i + 1000, "20250101000000"));
     const newer = Array.from({ length: 200 }, (_, i) => restaurant(i + 1, "20261201000000"));
-    const previous = new Set(kept.map((i) => "tour-" + i.contentid));
+    // 기존 자료는 유효했던 때에 만든 것이다.
+    const saved = kept.map((list) => made({ list, checkedAt }));
+    const previous = new Set(saved.map((p) => p.id));
     kept[0] = { ...kept[0], title: "식당1000번(폐업)" };
     kept[1] = { ...kept[1], addr1: "부산광역시 사하구" };
-    const { places, drops } = await collect(restaurants([...newer, ...kept]), dir, undefined, now, previous);
+    const { places, drops } = await collect(restaurants([...newer, ...kept]), dir, undefined, now, saved);
     const ids = places.map((p) => p.id);
     assert.equal(ids.length, goals.restaurant);
     assert.deepEqual(
@@ -338,3 +340,54 @@ test("갱신: 추가·삭제된 장소를 id로 비교해 이름을 알린다", 
     { added: ["다"], removed: ["가"] },
   );
 });
+
+const later = () => new Date("2027-01-04T03:00:00Z");
+
+test("갱신: 상세 호출만 실패한 기존 장소는 이전 자료를 그대로 남긴다", () =>
+  temporary(async (dir) => {
+    const saved = (await collect(service().client, path.join(dir, "old"), undefined, now)).places;
+    // 한림공원은 반복 정보, 나머지 둘은 각각 소개와 개요를 받지 못한다. 하나는 목록에서 사라진다.
+    const [noIntro, noCommon, gone] = saved.map((p) => p.id.slice(5)).filter((id) => id !== "126455");
+    const failing = service({
+      fail: (op, id) =>
+        (op === "detailInfo2" && id === "126455") ||
+        (op === "detailIntro2" && id === noIntro) ||
+        (op === "detailCommon2" && id === noCommon),
+    });
+    const client: Client = {
+      async call(op, params) {
+        const result = await failing.client.call(op, params);
+        if (op !== "areaBasedList2") return result;
+        return { ...result, items: result.items.filter((i) => i.contentid !== gone) };
+      },
+    };
+    const { places, kept, failures } = await collect(client, path.join(dir, "new"), undefined, later, saved);
+    assert.equal(failures.length, 3);
+    const failed = ["126455", noIntro, noCommon].map((id) => saved.find((p) => p.id === "tour-" + id)!);
+    for (const old of failed) assert.deepEqual(places.find((p) => p.id === old.id), old, "확인일까지 그대로");
+    assert.deepEqual(kept.sort(), failed.map((p) => p.name).sort());
+    assert.ok(!places.some((p) => p.id === "tour-" + gone), "목록에서 사라진 곳은 뺀다");
+    assert.equal(places.find((p) => !failed.some((f) => f.id === p.id))!.checkedAt, "2027-01-04");
+    parsePlaces(places);
+  }));
+
+test("갱신: 받은 자료만으로도 휴업이면 빼고, 새 장소는 상세 실패 때 넣지 않는다", () =>
+  temporary(async (dir) => {
+    const saved = (await collect(service().client, path.join(dir, "old"), undefined, now)).places;
+    const failing = service({ fail: (op, id) => op === "detailInfo2" && id === "126455" });
+    const client: Client = {
+      async call(op, params) {
+        const result = await failing.client.call(op, params);
+        if (op !== "detailIntro2" || params.contentId !== "126455") return result;
+        return { items: [{ restdate: "임시휴업" }], totalCount: 1 };
+      },
+    };
+    const closed = await collect(client, path.join(dir, "closed"), undefined, later, saved);
+    assert.ok(!closed.places.some((p) => p.id === "tour-126455"));
+    assert.deepEqual(closed.kept, []);
+    assert.equal(closed.drops.get("폐업·휴업 표시"), 1);
+    const without = saved.filter((p) => p.id !== "tour-126455");
+    const fresh = await collect(failing.client, path.join(dir, "fresh"), undefined, later, without);
+    assert.ok(!fresh.places.some((p) => p.id === "tour-126455"));
+    assert.deepEqual(fresh.kept, []);
+  }));

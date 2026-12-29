@@ -153,6 +153,8 @@ export type Result = {
   places: Place[];
   drops: Map<string, number>;
   failures: { id: string; op: Operation; message: string }[];
+  /** 상세 정보를 받지 못해 이전 자료를 그대로 남긴 곳의 이름 */
+  kept: string[];
 };
 /** 이어받기에 필요한 항목만 저장한다. 사진 주소는 등록 여부만 남긴다. */
 function slim(item: Item): Item {
@@ -167,8 +169,9 @@ export async function collect(
   dir: string,
   log: (line: string) => void = () => {},
   now = () => new Date(),
-  previous: ReadonlySet<string> = new Set(),
+  saved: readonly Place[] = [],
 ): Promise<Result> {
+  const previous = new Set(saved.map((p) => p.id));
   const failures: Result["failures"] = [];
   let failedInRow = 0;
   async function call(id: string, op: Operation, params: Record<string, string>) {
@@ -241,31 +244,50 @@ export async function collect(
   const pool = choosePool(items, drops, poolRatio, previous);
   log(`상세 정보를 확인할 후보 ${pool.length}곳`);
   const usable = new Map<string, Raw>();
+  /** 상세 호출에 실패한 기존 장소의 이전 자료 */
+  const stale = new Map<string, Scored>();
+  /** 새 장소는 넣지 않는다. 기존 장소는 받은 자료만으로 제외 규칙에 걸리지 않으면 이전 자료를 남긴다. */
+  function failed(item: Item) {
+    const id = "tour-" + item.contentid;
+    usable.delete(id);
+    const place = saved.find((p) => p.id === id);
+    if (!place) return;
+    const result = convert(raws.get(item.contentid)!);
+    if ("drop" in result) drops.set(result.drop, (drops.get(result.drop) ?? 0) + 1);
+    else stale.set(id, { place, quality: result.quality, code: item.lclsSystm3 });
+  }
   for (const [index, { item }] of pool.entries()) {
     if (index && index % 100 === 0) log(`  ${index}/${pool.length}`);
     const raw = await detail(item, "intro");
-    if (!raw) continue;
     // 음식점, 쇼핑, 문화시설의 요금은 반복 정보(detailInfo2)에 없거나 소개 정보에 있다.
-    if (["12", "28", "32"].includes(item.contenttypeid) && !(await detail(item, "info"))) continue;
+    if (!raw || (["12", "28", "32"].includes(item.contenttypeid) && !(await detail(item, "info")))) {
+      failed(item);
+      continue;
+    }
     usable.set("tour-" + item.contentid, raw);
   }
   // 개요는 고른 곳만 받는다. 개요에서 휴업이 드러나 빠지면 다음 후보로 다시 고른다.
   for (;;) {
-    const scored: Scored[] = [];
+    const scored: Scored[] = [...stale.values()];
+    // 이름이 겹치면 저장할 수 없으므로, 이전 자료로 남긴 곳과 같은 이름의 새 장소는 뺀다.
+    const taken = new Set(scored.map((s) => s.place.name));
     const rejected = new Map<string, number>();
     for (const raw of usable.values()) {
       const result = convert(raw);
       if ("drop" in result) rejected.set(result.drop, (rejected.get(result.drop) ?? 0) + 1);
-      else scored.push({ ...result, code: raw.list.lclsSystm3 });
+      else if (!taken.has(result.place.name)) scored.push({ ...result, code: raw.list.lclsSystm3 });
     }
     const places = choosePlaces(scored, previous);
-    const missing = places.filter((p) => !usable.get(p.id)!.common);
+    const missing = places.filter((p) => !stale.has(p.id) && !usable.get(p.id)!.common);
     if (!missing.length) {
       for (const [reason, n] of rejected) drops.set(reason, (drops.get(reason) ?? 0) + n);
-      return { places, drops, failures };
+      const kept = places.filter((p) => stale.has(p.id)).map((p) => p.name);
+      return { places, drops, failures, kept };
     }
     log(`개요 ${missing.length}곳 받는 중`);
-    for (const { id } of missing)
-      if (!(await detail(usable.get(id)!.list, "common"))) usable.delete(id);
+    for (const { id } of missing) {
+      const item = usable.get(id)!.list;
+      if (!(await detail(item, "common"))) failed(item);
+    }
   }
 }
