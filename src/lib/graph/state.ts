@@ -95,6 +95,8 @@ export const TripState = Annotation.Root({
   applied: Annotation<boolean>,
   /** 이번 요청에서 변경할 수 있는 일차. 나머지 일차는 그대로 보존한다. */
   editDays: Annotation<number[]>,
+  /** 일부 날만 바꾸는 요청인지 여부. 재조정에서도 숙소와 요청하지 않은 날을 지킨다. */
+  partial: Annotation<boolean>,
   /** 후보 검색이나 재계획 없이 계산과 검증만 필요한 요청인지 여부 */
   needsPlanning: Annotation<boolean>,
   /** 일차별 목표 방문 수. 없는 일차는 현재 방문 수를 따른다. */

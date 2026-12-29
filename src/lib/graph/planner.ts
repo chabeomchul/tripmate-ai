@@ -11,7 +11,6 @@ import { places } from "@/lib/rag";
 import {
   availableOn,
   interestCategories,
-  isPartialEdit,
   matchesReplacement,
   matchesWanted,
 } from "./rules";
@@ -69,7 +68,7 @@ export function planInput(state: State): PlanInput {
   const top = Math.max(...state.search.hits.map((h) => h.score), 0.0001);
   return {
     ...state,
-    keepHotel: isPartialEdit(state),
+    keepHotel: state.partial,
     scores: new Map(
       state.search.hits.map((h) => [h.place.id, Math.max(0, h.score) / top]),
     ),
@@ -218,10 +217,20 @@ export function planLocally(input: PlanInput): {
         (w.day === null || w.day === day),
     );
   }
+  /** 이번에 교체로 새로 들어온 장소인지 확인한다. 빼거나 조건에 안 맞는 곳으로 바꾸면 교체가 실패한다. */
+  function isReplacement(place: Place, day: number) {
+    return (
+      !input.previousIds.has(place.id) &&
+      input.replacements.some(
+        (r) => r.day === day && matchesReplacement(place, price(place, p), r),
+      )
+    );
+  }
   /** 요청한 종류이거나, 관심사를 채우는 마지막 한 곳이면 다른 종류로 바꾸지 않는다. */
   function isKept(place: Place, day: number) {
     return (
       isWanted(place, day) ||
+      isReplacement(place, day) ||
       (interestCategories(p).includes(place.category) &&
         [...plan.values()]
           .flat()
@@ -437,7 +446,8 @@ export function planLocally(input: PlanInput): {
           if (!place || locks.includes(place.id)) return;
           const cost = price(place, p);
           const alternatives = candidates(day, (other) =>
-            !themes(place, day).every((w) => matchesWanted(other, w))
+            !themes(place, day).every((w) => matchesWanted(other, w)) ||
+            (isReplacement(place, day) && !isReplacement(other, day))
               ? false
               : isKept(place, day) ||
                   input.replacements.some((r) => r.day === day) ||
@@ -486,7 +496,10 @@ export function planLocally(input: PlanInput): {
             .map((v) => ({ day, place: byId.get(v.placeId)! })),
         )
         .filter(
-          ({ day, place }) => price(place, p) > 0 && !isWanted(place, day),
+          ({ day, place }) =>
+            price(place, p) > 0 &&
+            !isWanted(place, day) &&
+            !isReplacement(place, day),
         )
         // 관심사를 채우는 마지막 장소는 다른 방법이 없을 때만 뺀다.
         .sort(

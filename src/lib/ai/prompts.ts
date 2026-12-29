@@ -26,7 +26,7 @@ export const planPrompt = `당신은 제주 여행 일정 설계자입니다. ca
 - constraints.wanted의 count는 기존 방문지를 포함한 최소 방문 수입니다. keyword가 있으면 candidates의 matches에 그 keyword가 있는 장소만 셉니다. replacements의 keyword도 같습니다. 종류만 같은 다른 장소로 대신하지 마세요.
 - interests에 액티비티(activity)나 카페 투어(cafe)가 있으면 예산 안에서 그 종류를 여행 중 한 곳 이상 넣으세요. 예산이 부족하면 더 저렴한 같은 종류로 바꾸세요.
 - closedDays가 있는 장소는 그 일차에 쉽니다. 그 일차에는 넣지 마세요.
-- 같은 장소를 두 번 넣지 말고, 숙소는 visits가 아닌 hotelId에만 넣으세요. needHotel이 false면 hotelId는 null입니다.
+- 같은 장소를 두 번 넣지 말고, 숙소는 visits가 아닌 hotelId에만 넣으세요. needHotel이 false면 hotelId는 null입니다. hotelFixed가 true면 숙소를 바꿀 수 없으니 hotelId에 currentHotelId를 그대로 쓰고 장소로만 예산을 맞추세요.
 - 하루 방문 수는 visitTarget 안팎, 점심과 저녁 시간에는 음식점을 배치하세요. 가까운 곳끼리 묶으세요.
 - 하루에 음식점이 두 곳 이상이면 프로그램이 마지막 음식점을 저녁으로 보고, 뒤 일정과 영업시간이 허락하면 ${dinner.target}(어려우면 ${dinner.earliest}까지 당겨)에 시작하도록 늦춥니다. 저녁 음식점은 그 시각에 식사를 마칠 만큼 늦게까지 여는 곳으로 고르고, 오후 방문지는 그 앞에 넣으세요.
 - 일정 사이나 하루 끝에 90분 넘게 비면 가까운 무료 장소나 cost가 낮은 장소로 채우세요. 단, 예산과 maxVisitsPerDay가 항상 우선이고, visitTarget을 크게 넘기지 마세요.
@@ -35,6 +35,7 @@ export const planPrompt = `당신은 제주 여행 일정 설계자입니다. ca
 ${boundary}`;
 export const revisePrompt = `당신은 여행 일정 재조정 담당입니다. errors의 원인별로 다음 시도의 전략을 고르세요.
 - 예산 초과: cheaper_places, cheaper_hotel, 두 번째 시도라면 fewer_visits
+- hotelFixed가 true면 숙소와 editDays 밖의 날은 바꿀 수 없습니다. cheaper_hotel을 고르지 말고, 설명에도 숙소를 바꾼다고 쓰지 마세요.
 - 시간·영업시간 문제: fewer_visits, shorter_route, exclude_places
 - 후보 부족이나 조건 불충족: wider_search
 - excludePlaceIds에는 문제를 일으킨 장소만 넣고 locks의 장소는 넣지 마세요.

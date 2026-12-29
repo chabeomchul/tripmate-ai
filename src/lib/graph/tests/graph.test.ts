@@ -453,3 +453,25 @@ test("한 곳 교체가 예산을 넘어 재조정돼도 다른 날과 숙소는
   }
   assert.ok(retried > 0, "예산 초과 재조정을 거치지 않음");
 });
+
+test("재조정이 방금 교체해 넣은 장소를 다시 빼서 교체를 거절하지 않는다", async () => {
+  const c = conversation();
+  const a = await c.start({ children: 1, budget: 800000 });
+  valid(a);
+  const target = a.itinerary[2].visits.find((v) =>
+    v.place.name.includes("민속자연사박물관"),
+  );
+  assert.ok(target, ids(a, 3).join());
+  const b = await c.act("replace", target.place.id);
+  valid(b);
+  assert.ok(b.retryCount > 0, "예산 초과 재조정을 거치지 않음");
+  assert.ok(!ids(b, 3).includes(target.place.id));
+  assert.ok(
+    b.itinerary[2].visits.some(
+      (v) => v.place.category === "indoor" && !ids(a).includes(v.place.id),
+    ),
+  );
+  assert.deepEqual(b.itinerary.slice(0, 2), a.itinerary.slice(0, 2));
+  const revise = c.events().filter((l) => l.nodeName === "reviseItinerary");
+  assert.doesNotMatch(revise.map((l) => l.message).join(), /저렴한 숙소/);
+});
