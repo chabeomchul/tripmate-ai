@@ -31,8 +31,8 @@ export function EvidencePanel({ trip }: { trip: Trip }) {
       </ul>
       {embedding === "local" && (
         <p className="mt-3 text-sm text-basalt">
-          유사도는 서버 PC의 로컬 임베딩 모델이 계산했습니다. 모델마다 값의
-          범위가 달라 대부분 0.7~0.9에 몰릴 수 있으니 순서를 함께 보세요.
+          유사도는 서버의 로컬 임베딩 모델이 계산했습니다. 모델마다 값의 범위가
+          달라 대부분 0.7~0.9에 몰릴 수 있으니 순서를 함께 보세요.
         </p>
       )}
       {embedding === "mock" && (

@@ -358,6 +358,35 @@ test("busy: 요청 전에 출발한 설정 응답으로 실패를 판단하지 �
   assert.equal(store.getState().trip?.runId, "r1");
 });
 
+test("busy: 옛 history와 꺼진 busy가 섞인 응답을 실패로 판단하지 않는다", async () => {
+  // 다른 인스턴스가 history를 읽은 직후 실행이 저장되고 busy가 꺼진 상황
+  let checks = 0;
+  server.get = (path) => {
+    if (path !== "config" || checks++) return null;
+    const history = [...server.history];
+    settleRun(makeTrip("t1", "r1"));
+    return Promise.resolve(
+      json({ ...store.getState().config, busy: server.busy, history }),
+    );
+  };
+  server.post = startAndDrop;
+  await store.getState().revise("delete", { place });
+  assert.equal(store.getState().run.status, "success");
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
+test("busy: 서버 앞단의 504는 실패가 아니라 결과를 모르는 상태로 본다", async () => {
+  server.busy = true;
+  server.post = () => {
+    afterChecks(2, () => settleRun(makeTrip("t1", "r1")));
+    return new Response("FUNCTION_INVOCATION_TIMEOUT", { status: 504 });
+  };
+  await store.getState().revise("delete", { place });
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
 test("busy: 로그 없이 끊긴 수정은 처리되지 않았다고 알리고 재시도 전에 다시 확인한다", async () => {
   server.busy = false;
   server.post = () => Promise.reject(new TypeError("network"));

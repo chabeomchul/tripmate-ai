@@ -49,7 +49,7 @@ export function IndexButton() {
         {result &&
           (embedding === "mock"
             ? "인덱싱을 마쳤습니다. 검색이 Mock이라 임베딩 API를 호출하지 않았습니다."
-            : `인덱싱을 마쳤습니다. 캐시 재사용 ${result.cacheHits}건, 새 임베딩 ${result.embedded}건 (${result.model}).${embedding === "local" ? " 서버 PC에서 계산해 외부 API를 호출하지 않았습니다." : ""}`)}
+            : `인덱싱을 마쳤습니다. 캐시 재사용 ${result.cacheHits}건, 새 임베딩 ${result.embedded}건 (${result.model}).${embedding === "local" ? " 서버에서 계산해 외부 API를 호출하지 않았습니다." : ""}`)}
         {error && <span className="text-danger">{error}</span>}
       </p>
     </div>

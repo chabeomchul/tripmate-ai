@@ -422,7 +422,7 @@ test("AI 모드: 로컬 임베딩을 Mock과 구분하고 예전 응답은 OpenA
 
 test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () => {
   const guide = (provider: string, embeddingProvider: string) =>
-    setupGuide({ provider, embeddingProvider });
+    setupGuide({ provider, embeddingProvider }) ?? "";
   for (const search of ["mock", "local"]) {
     assert.ok(!guide("anthropic", search).includes("OPENAI"));
     assert.match(guide("openai", search), /일정 생성에 OPENAI_API_KEY/);
@@ -438,6 +438,7 @@ test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () =
     embeddingProvider: "unknown",
     invalidSettings: ["LLM_PROVIDER", "EMBEDDING_PROVIDER", "ENABLE_MOCK_MODE"],
   });
+  assert.ok(invalid);
   assert.match(
     invalid,
     /LLM_PROVIDER\(anthropic 또는 openai\), EMBEDDING_PROVIDER\(local 또는 openai\), ENABLE_MOCK_MODE\(true 또는 false\)/,
@@ -445,7 +446,7 @@ test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () =
   assert.ok(!invalid.includes("API_KEY"));
   const ready = { provider: "anthropic", embeddingProvider: "local" };
   assert.match(
-    setupGuide({ ...ready, invalidSettings: ["PLACE_DATA"] }),
+    setupGuide({ ...ready, invalidSettings: ["PLACE_DATA"] }) ?? "",
     /PLACE_DATA\(sample 또는 tour\)/,
   );
   // 장소 자료가 없으면 키가 아니라 자료를 받으라고 한다.
@@ -453,6 +454,15 @@ test("키 안내: provider와 검색 방식에 필요한 키만 말한다", () =
     setupGuide({ ...ready, placeDataError: "자료를 받으세요." }),
     "자료를 받으세요.",
   );
+});
+
+test("키 안내: 저장소가 없는 Vercel에서는 .env.local 대신 다시 배포하라고 한다", () => {
+  const vercel = { embeddingProvider: "local", storage: "missing" } as const;
+  const guide = setupGuide({ ...vercel, provider: "anthropic" }) ?? "";
+  assert.match(guide, /ANTHROPIC_API_KEY.*Vercel.*다시 배포/);
+  assert.ok(!guide.includes(".env.local"));
+  // Mock은 키가 필요 없으므로 저장소 안내만 남는다.
+  assert.equal(setupGuide({ ...vercel, provider: "mock" }), null);
 });
 
 test("입력 중인 잘못된 날짜에도 표시 함수가 예외를 내지 않는다", () => {

@@ -92,8 +92,11 @@ const fetchConfig = () =>
       configRequest = null;
     }));
 
-/** 끊긴 요청의 결과를 서버에서 다시 찾는 간격과 한도. */
-export const recovery = { intervalMs: 3000, limitMs: 300_000 };
+/**
+ * 끊긴 요청의 결과를 서버에서 다시 찾는 간격과 한도. 실행은 최대 300초이고, 강제로 끊긴
+ * 실행의 busy는 그 뒤 만료되어야 꺼지므로 1분을 더 기다린다.
+ */
+export const recovery = { intervalMs: 3000, limitMs: 360_000 };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const unknownResult =
@@ -133,12 +136,19 @@ export const useTripStore = create<Store>()((set, get) => {
   async function check(pending: Pending): Promise<Check> {
     const { runId, threadId, knownRunIds } = pending;
     // 요청 전에 출발한 응답을 나눠 쓰면 옛 상태로 판단하게 되므로 항상 새로 묻는다.
-    const config = await freshConfig();
-    const done = config.history.find((h) =>
-      runId
-        ? h.runId === runId
-        : h.threadId === threadId && !knownRunIds.includes(h.runId),
-    );
+    const ask = async () => {
+      const config = await freshConfig();
+      const done = config.history.find((h) =>
+        runId
+          ? h.runId === runId
+          : h.threadId === threadId && !knownRunIds.includes(h.runId),
+      );
+      return { config, done };
+    };
+    let { config, done } = await ask();
+    // 다른 인스턴스가 답하면 history를 읽은 뒤 busy를 읽기 전에 실행이 끝났을 수 있다.
+    // busy가 꺼진 것을 본 다음에 다시 읽은 history에는 끝난 결과가 반드시 있다.
+    if (!done && config.busy === false) ({ config, done } = await ask());
     if (done)
       return {
         state: "done",

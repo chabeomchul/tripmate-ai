@@ -53,6 +53,9 @@ type StreamEvent =
   | { type: "result"; trip: Trip }
   | { type: "error"; error: string };
 
+/** 서버 앞단이 대신 답한 오류. 실행이 시작됐는지 알 수 없다. */
+const isGatewayError = (status: number) => status === 502 || status === 504;
+
 /**
  * result 이벤트를 받은 경우에만 성공이다. 서버가 실패를 알리면 ApiError,
  * 결과를 모른 채 끊기면 DisconnectedError를 던져 재전송 여부를 구분하게 한다.
@@ -63,8 +66,8 @@ export async function streamTrip(
   onLog: (log: Log) => void,
 ) {
   const res = await request(path, post(body)).catch((e: unknown) => {
-    if (e instanceof ApiError && e.status === 0)
-      throw new DisconnectedError(e.message, 0);
+    if (e instanceof ApiError && (e.status === 0 || isGatewayError(e.status)))
+      throw new DisconnectedError(e.message, e.status);
     throw e;
   });
   let trip: Trip | undefined;
