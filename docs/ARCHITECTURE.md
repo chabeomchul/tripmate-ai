@@ -132,7 +132,6 @@ flowchart LR
   M -->|자동 배포| V[Vercel 빌드<br/>모델 · 색인 준비]
   V --> F[Vercel 함수<br/>실제 Claude · 로컬 임베딩]
   F <--> K[(Upstash Redis)]
-  M -.->|직접 배포| R[Render 체험판<br/>Mock · 파일 저장]
 ```
 
 - Vercel: `vercel.json`이 빌드 때 `search:prepare`로 모델과 색인을 만들고, `next.config.ts`가 이를 함수에 싣습니다. 함수는 300초에 강제로 멈추므로 앱은 4분 30초에 먼저 끝냅니다.
@@ -146,7 +145,7 @@ flowchart LR
 | --------- | ------------------------------------------------------------------------ | ----------------------------------------- |
 | `redis`   | Redis 주소와 토큰이 있음                                                 | Upstash Redis에 저장                      |
 | `missing` | Redis 주소와 토큰 중 하나만 있음, 또는 Redis 변수가 없고 `VERCEL`이 있음 | 저장할 곳이 없어 생성 요청을 503으로 거절 |
-| `file`    | 그 밖(내 PC, Render)                                                     | JSON 파일에 저장                          |
+| `file`    | 그 밖(내 PC)                                                             | JSON 파일에 저장                          |
 
 Vercel 함수는 `/tmp`에만 쓸 수 있고 그 내용도 오래 남지 않아 파일 저장을 쓰지 않습니다. `VERCEL`은 Vercel 프로젝트에서 시스템 환경 변수 사용이 켜져 있을 때만 들어옵니다.
 
