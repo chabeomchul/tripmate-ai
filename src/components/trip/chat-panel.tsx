@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
 import { LoaderCircle, Send } from "lucide-react";
 import { cn } from "@/components/lib/cn";
 import { nodeInfo } from "@/components/lib/workflow";
@@ -22,7 +22,9 @@ export function ChatPanel({ onCompare }: { onCompare: () => void }) {
   const changed = useTripStore(
     (s) => !!s.trip?.previousItinerary.length && !s.trip.restored,
   );
-  const [text, setText] = useState("");
+  // 다시 로그인하고 돌아와도 쓰던 글이 남도록 화면이 아닌 저장소에 둔다.
+  const text = useTripStore((s) => s.chatText);
+  const setText = useTripStore((s) => s.setChatText);
   const list = useRef<HTMLDivElement>(null);
   const busy = run.status === "streaming";
   // 새 일정 만들기의 진행과 오류는 진행 영역에만 보여 준다.

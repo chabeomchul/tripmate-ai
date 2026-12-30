@@ -9,9 +9,13 @@ import {
 import {
   ApiError,
   DisconnectedError,
+  LoginRequiredError,
   deleteJson,
   errorMessage,
   getJson,
+  onLoginRequired,
+  postJson,
+  postLogin,
   streamTrip,
 } from "@/hooks/api";
 import {
@@ -55,14 +59,24 @@ type Store = {
   trip: Trip | null;
   run: Run;
   messages: Message[];
+  /** 채팅 칸에 쓰고 아직 보내지 않은 글 */
+  chatText: string;
   places: Place[];
   placesError: string | null;
   openError: string | null;
   /** 보고 있던 일정을 지워 화면에서 치웠음 */
   tripDeleted: boolean;
+  /** 서버가 로그인을 요구했음 */
+  loginRequired: boolean;
   loadConfig: () => Promise<void>;
   loadPlaces: () => Promise<void>;
   setDraft: (patch: Partial<Preferences>) => void;
+  setChatText: (chatText: string) => void;
+  /** 실패하면 서버가 답한 오류를 던진다. */
+  login: (id: string, password: string) => Promise<void>;
+  /** 로그아웃하지 못했으면 이유를 돌려준다. */
+  logout: () => Promise<string | null>;
+  dismissLogin: () => void;
   generate: () => Promise<void>;
   revise: (
     action: Action,
@@ -109,12 +123,28 @@ const lostThread =
 const deleteBusy =
   "일정을 만들거나 바꾸는 중에는 삭제할 수 없습니다. 끝난 뒤 다시 시도하세요.";
 const isEdit = (request: TripRequest) => request.path !== "travel/generate";
+/** 로그인 만료는 다시 로그인하면 이어서 할 수 있으므로 잃어버린 것이 아니다. */
 const isLost = (e: unknown) =>
-  e instanceof ApiError && (e.status === 401 || e.status === 404);
+  e instanceof ApiError &&
+  !(e instanceof LoginRequiredError) &&
+  (e.status === 401 || e.status === 404);
+
+/** 한 사람이 쓰던 내용. 로그아웃하거나 다른 ID로 로그인하면 모두 비운다. */
+const personal = {
+  draft: defaults,
+  trip: null,
+  run: { status: "idle", logs: [] },
+  messages: [],
+  chatText: "",
+  openError: null,
+  tripDeleted: false,
+} satisfies Partial<Store>;
 
 export const useTripStore = create<Store>()((set, get) => {
   // 화면의 일정을 바꾸는 작업마다 번호를 매기고, 마지막 번호의 응답만 반영한다.
   let ticket = 0;
+  // 쓰는 사람이 바뀐 횟수. 앞 사람이 보낸 요청의 늦은 응답을 버리는 데 쓴다.
+  let owner = 0;
   // 삭제 응답을 기다리는 여행과 여는 중인 여행. 지운 일정이 다시 나타나지 않게 한다.
   let deleting: string | null = null;
   let opening: string | null = null;
@@ -122,11 +152,32 @@ export const useTripStore = create<Store>()((set, get) => {
   const patchRun = (patch: Partial<Run>) =>
     set(({ run }) => ({ run: { ...run, ...patch } }));
 
+  function clearPersonal() {
+    owner++;
+    ticket++;
+    set(personal);
+  }
+  /** 받은 설정을 반영한다. 다른 탭에서 ID를 바꿨다면 앞 사람의 내용부터 지운다. */
+  function accept(config: AppConfig) {
+    const before = get().config;
+    if (before && (before.user ?? null) !== (config.user ?? null))
+      clearPersonal();
+    set(({ draft }) => ({
+      config,
+      configError: null,
+      loginRequired: false,
+      // 오늘 날짜는 브라우저에서만 정해야 서버 렌더링 결과와 어긋나지 않는다.
+      draft: draft.startDate
+        ? draft
+        : { ...draft, startDate: localIso(14), endDate: localIso(16) },
+    }));
+    return config;
+  }
+  onLoginRequired(() => set({ loginRequired: true }));
+
   /** 진행 중인 요청을 나눠 쓰지 않고 지금 상태를 새로 묻는다. */
   async function freshConfig() {
-    const config = normalizeConfig(await getJson<ConfigResponse>("config"));
-    set({ config, configError: null });
-    return config;
+    return accept(normalizeConfig(await getJson<ConfigResponse>("config")));
   }
 
   /**
@@ -174,8 +225,8 @@ export const useTripStore = create<Store>()((set, get) => {
         const result = await check(pending);
         if (result.state === "done" || result.state === "failed") return result;
       } catch (e) {
-        // 네트워크가 돌아올 때까지는 계속 확인하고, 세션이 사라졌으면 멈춘다.
-        if (isLost(e)) throw e;
+        // 네트워크가 돌아올 때까지는 계속 확인하고, 세션이나 로그인이 사라졌으면 멈춘다.
+        if (isLost(e) || e instanceof LoginRequiredError) throw e;
       }
       if (last) break;
       await sleep(recovery.intervalMs);
@@ -188,6 +239,8 @@ export const useTripStore = create<Store>()((set, get) => {
     if (get().run.status === "streaming") return;
     const mine = ++ticket;
     const isCurrent = () => ticket === mine;
+    const sender = owner;
+    const sameOwner = () => owner === sender;
     set({
       run: {
         status: "streaming",
@@ -204,8 +257,11 @@ export const useTripStore = create<Store>()((set, get) => {
         role: "assistant",
         text: trip.finalResponse || "일정을 갱신했습니다.",
       };
-      set(({ run, messages }) => ({
+      if (!sameOwner()) return;
+      set(({ trip: before, run, messages, chatText }) => ({
         trip,
+        // 다른 여행으로 바뀌면 앞 여행에 쓰던 글은 맞지 않는다.
+        chatText: before?.threadId === trip.threadId ? chatText : "",
         openError: null,
         tripDeleted: false,
         run: {
@@ -223,6 +279,7 @@ export const useTripStore = create<Store>()((set, get) => {
       return get().loadConfig();
     }
     async function fail(e: unknown, pending?: Pending) {
+      if (!sameOwner()) return;
       const threadLost = isEdit(request) && isLost(e);
       patchRun({
         status: "error",
@@ -232,7 +289,8 @@ export const useTripStore = create<Store>()((set, get) => {
         error: threadLost ? lostThread : errorMessage(e),
       });
       // 세션이 만료됐다면 새 세션을 먼저 받아 두어야 새 요청이 통한다.
-      if (e instanceof ApiError && e.status === 401) await get().loadConfig();
+      if (e instanceof ApiError && e.status === 401 && isLost(e))
+        await get().loadConfig();
     }
 
     function settle(result: Check, target: Pending) {
@@ -247,7 +305,12 @@ export const useTripStore = create<Store>()((set, get) => {
     }
     function cannotCheck(e: unknown, target: Pending) {
       if (isCurrent())
-        return fail(isLost(e) ? e : new Error(unknownResult), target);
+        return fail(
+          isLost(e) || e instanceof LoginRequiredError
+            ? e
+            : new Error(unknownResult),
+          target,
+        );
     }
 
     // 결과를 모르는 요청은 이미 반영됐을 수 있으므로 보내기 전에 먼저 확인한다.
@@ -275,6 +338,7 @@ export const useTripStore = create<Store>()((set, get) => {
     };
     try {
       const trip = await streamTrip(request.path, request.body, (log) => {
+        if (!sameOwner()) return;
         pending.runId = log.runId;
         patchRun({
           logs: upsertLog(get().run.logs, log),
@@ -283,6 +347,8 @@ export const useTripStore = create<Store>()((set, get) => {
       });
       return finish(trip);
     } catch (e) {
+      // 이번 요청은 처리되지 않았지만, 앞서 끊긴 요청의 단서는 로그인한 뒤에도 필요하다.
+      if (e instanceof LoginRequiredError) return fail(e, unresolved);
       // 다시 보냈는데 409라면 처음 요청이 아직 실행 중이라는 뜻이다.
       const stillRunning =
         unresolved && e instanceof ApiError && e.status === 409;
@@ -321,6 +387,7 @@ export const useTripStore = create<Store>()((set, get) => {
           trip: null,
           tripDeleted: true,
           messages: [],
+          chatText: "",
           run: keepRun ? run : { status: "idle", logs: [] },
         }),
       };
@@ -330,28 +397,19 @@ export const useTripStore = create<Store>()((set, get) => {
   return {
     config: null,
     configError: null,
-    draft: defaults,
-    trip: null,
-    run: { status: "idle", logs: [] },
-    messages: [],
+    ...personal,
     places: [],
     placesError: null,
-    openError: null,
-    tripDeleted: false,
+    loginRequired: false,
 
     async loadConfig() {
       try {
-        const config = await fetchConfig();
-        set(({ draft }) => ({
-          config,
-          configError: null,
-          // 오늘 날짜는 브라우저에서만 정해야 서버 렌더링 결과와 어긋나지 않는다.
-          draft: draft.startDate
-            ? draft
-            : { ...draft, startDate: localIso(14), endDate: localIso(16) },
-        }));
+        accept(await fetchConfig());
       } catch (e) {
-        set({ configError: errorMessage(e) });
+        // 로그인이 필요한 것은 설정 오류가 아니라 로그인 안내로 알린다.
+        set({
+          configError: e instanceof LoginRequiredError ? null : errorMessage(e),
+        });
       }
     },
 
@@ -366,6 +424,35 @@ export const useTripStore = create<Store>()((set, get) => {
 
     setDraft: (patch) =>
       set(({ draft }) => ({ draft: { ...draft, ...patch } })),
+
+    setChatText: (chatText) => set({ chatText }),
+
+    async login(id, password) {
+      const user = await postLogin(id, password);
+      // 앞 사람의 일정이 잠깐이라도 보이지 않도록 설정을 받기 전에 비운다.
+      if ((get().config?.user ?? user) !== user) {
+        clearPersonal();
+        set({ config: null });
+      }
+      set({ loginRequired: false, openError: null, placesError: null });
+      // 로그인하기 전에 보낸 설정 요청의 401을 나눠 받지 않는다.
+      configRequest = null;
+      await get().loadConfig();
+    },
+
+    async logout() {
+      try {
+        await postJson("logout");
+      } catch (e) {
+        // 이미 만료되었다면 로그아웃된 것과 같다.
+        if (!(e instanceof LoginRequiredError)) return errorMessage(e);
+      }
+      clearPersonal();
+      set({ config: null, configError: null, loginRequired: false });
+      return null;
+    },
+
+    dismissLogin: () => set({ loginRequired: false }),
 
     generate: () =>
       execute({
@@ -431,6 +518,7 @@ export const useTripStore = create<Store>()((set, get) => {
           tripDeleted: false,
           run: { status: "idle", logs: [] },
           messages: [{ role: "assistant", text: trip.finalResponse }],
+          chatText: "",
         });
       } catch (e) {
         if (ticket === mine) set({ openError: errorMessage(e) });
@@ -452,6 +540,7 @@ export const useTripStore = create<Store>()((set, get) => {
       } catch (e) {
         const status = e instanceof ApiError ? e.status : undefined;
         if (status === 409) return deleteBusy;
+        if (e instanceof LoginRequiredError) return errorMessage(e);
         if (status === 401) {
           // 세션이 없어 지우지 못한 것이다. 새 세션의 빈 목록을 삭제로 오해하지 않는다.
           await get().loadConfig();
