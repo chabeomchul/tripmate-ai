@@ -169,6 +169,11 @@ export const useTripStore = create<Store>()((set, get) => {
     ticket++;
     set(personal);
   }
+  /** 지금까지 보낸 설정 요청의 응답은 모두 버리고, 다음 요청부터 반영한다. */
+  function dropSentConfigs() {
+    configShown = configSent + 1;
+    configRequest = null;
+  }
   /** 받은 설정을 반영한다. 다른 탭에서 ID를 바꿨다면 앞 사람의 내용부터 지운다. */
   function accept(config: AppConfig, order: number) {
     if (order < configShown) return config;
@@ -455,8 +460,8 @@ export const useTripStore = create<Store>()((set, get) => {
         set({ config: null });
       }
       set({ loginRequired: false, openError: null, placesError: null });
-      // 로그인하기 전에 보낸 설정 요청의 401을 나눠 받지 않는다.
-      configRequest = null;
+      // 로그인하기 전에 보낸 설정 요청의 401이나 앞 사람의 목록을 받지 않는다.
+      dropSentConfigs();
       await get().loadConfig();
     },
 
@@ -468,6 +473,7 @@ export const useTripStore = create<Store>()((set, get) => {
         if (!(e instanceof LoginRequiredError)) return errorMessage(e);
       }
       clearPersonal();
+      dropSentConfigs();
       set({ config: null, configError: null, loginRequired: false });
       return null;
     },
@@ -552,9 +558,12 @@ export const useTripStore = create<Store>()((set, get) => {
       deleting = threadId;
       try {
         await deleteJson(`travel/${threadId}`);
+        // 지우기 전 목록이 담겼을 응답은 버리고, 그 안의 다른 새 소식은 다시 받는다.
+        const dropped = !!configRequest;
+        dropSentConfigs();
         forget(threadId);
         // 저장하지 못했던 일정을 지웠으면 그 안내도 사라져야 한다.
-        if (get().config?.storageWarnings?.length)
+        if (dropped || get().config?.storageWarnings?.length)
           await freshConfig().catch(() => null);
         return null;
       } catch (e) {
