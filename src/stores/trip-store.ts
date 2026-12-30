@@ -98,13 +98,23 @@ const actionLabels: Record<Exclude<Action, "chat">, string> = {
 };
 
 // GET /api/config가 세션 쿠키를 만든다. 동시에 두 번 부르면 세션이 갈라지므로 한 요청을 공유한다.
-let configRequest: Promise<AppConfig> | null = null;
-const fetchConfig = () =>
-  (configRequest ??= getJson<ConfigResponse>("config")
-    .then(normalizeConfig)
-    .finally(() => {
-      configRequest = null;
-    }));
+type ConfigRequest = { order: number; response: Promise<AppConfig> };
+let configRequest: ConfigRequest | null = null;
+let configSent = 0;
+const askConfig = (): ConfigRequest => ({
+  order: ++configSent,
+  response: getJson<ConfigResponse>("config").then(normalizeConfig),
+});
+function fetchConfig() {
+  if (configRequest) return configRequest;
+  const request = (configRequest = askConfig());
+  // 그사이 새 요청으로 바뀌었다면 새 요청은 계속 공유해야 한다.
+  const clear = () => {
+    if (configRequest === request) configRequest = null;
+  };
+  request.response.then(clear, clear);
+  return request;
+}
 
 /**
  * 끊긴 요청의 결과를 서버에서 다시 찾는 간격과 한도. 실행은 최대 300초이고, 강제로 끊긴
@@ -145,6 +155,8 @@ export const useTripStore = create<Store>()((set, get) => {
   let ticket = 0;
   // 쓰는 사람이 바뀐 횟수. 앞 사람이 보낸 요청의 늦은 응답을 버리는 데 쓴다.
   let owner = 0;
+  // 화면에 반영한 설정 요청의 번호. 이보다 먼저 보낸 요청의 늦은 응답은 버린다.
+  let configShown = 0;
   // 삭제 응답을 기다리는 여행과 여는 중인 여행. 지운 일정이 다시 나타나지 않게 한다.
   let deleting: string | null = null;
   let opening: string | null = null;
@@ -157,8 +169,15 @@ export const useTripStore = create<Store>()((set, get) => {
     ticket++;
     set(personal);
   }
+  /** 지금까지 보낸 설정 요청의 응답은 모두 버리고, 다음 요청부터 반영한다. */
+  function dropSentConfigs() {
+    configShown = configSent + 1;
+    configRequest = null;
+  }
   /** 받은 설정을 반영한다. 다른 탭에서 ID를 바꿨다면 앞 사람의 내용부터 지운다. */
-  function accept(config: AppConfig) {
+  function accept(config: AppConfig, order: number) {
+    if (order < configShown) return config;
+    configShown = order;
     const before = get().config;
     if (before && (before.user ?? null) !== (config.user ?? null))
       clearPersonal();
@@ -177,7 +196,8 @@ export const useTripStore = create<Store>()((set, get) => {
 
   /** 진행 중인 요청을 나눠 쓰지 않고 지금 상태를 새로 묻는다. */
   async function freshConfig() {
-    return accept(normalizeConfig(await getJson<ConfigResponse>("config")));
+    const { order, response } = askConfig();
+    return accept(await response, order);
   }
 
   /**
@@ -276,6 +296,8 @@ export const useTripStore = create<Store>()((set, get) => {
         },
         messages: isEdit(request) ? [...messages, reply] : [reply],
       }));
+      // 앞 실행 뒤에 보낸 요청에는 이번 결과가 없을 수 있어 나눠 쓰지 않는다.
+      configRequest = null;
       return get().loadConfig();
     }
     async function fail(e: unknown, pending?: Pending) {
@@ -403,9 +425,12 @@ export const useTripStore = create<Store>()((set, get) => {
     loginRequired: false,
 
     async loadConfig() {
+      const { order, response } = fetchConfig();
       try {
-        accept(await fetchConfig());
+        accept(await response, order);
       } catch (e) {
+        if (order < configShown) return;
+        configShown = order;
         // 로그인이 필요한 것은 설정 오류가 아니라 로그인 안내로 알린다.
         set({
           configError: e instanceof LoginRequiredError ? null : errorMessage(e),
@@ -435,8 +460,8 @@ export const useTripStore = create<Store>()((set, get) => {
         set({ config: null });
       }
       set({ loginRequired: false, openError: null, placesError: null });
-      // 로그인하기 전에 보낸 설정 요청의 401을 나눠 받지 않는다.
-      configRequest = null;
+      // 로그인하기 전에 보낸 설정 요청의 401이나 앞 사람의 목록을 받지 않는다.
+      dropSentConfigs();
       await get().loadConfig();
     },
 
@@ -448,6 +473,7 @@ export const useTripStore = create<Store>()((set, get) => {
         if (!(e instanceof LoginRequiredError)) return errorMessage(e);
       }
       clearPersonal();
+      dropSentConfigs();
       set({ config: null, configError: null, loginRequired: false });
       return null;
     },
@@ -532,9 +558,12 @@ export const useTripStore = create<Store>()((set, get) => {
       deleting = threadId;
       try {
         await deleteJson(`travel/${threadId}`);
+        // 지우기 전 목록이 담겼을 응답은 버리고, 그 안의 다른 새 소식은 다시 받는다.
+        const dropped = !!configRequest;
+        dropSentConfigs();
         forget(threadId);
         // 저장하지 못했던 일정을 지웠으면 그 안내도 사라져야 한다.
-        if (get().config?.storageWarnings?.length)
+        if (dropped || get().config?.storageWarnings?.length)
           await freshConfig().catch(() => null);
         return null;
       } catch (e) {

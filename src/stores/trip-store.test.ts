@@ -411,6 +411,40 @@ test("한도를 넘긴 채 깨어나도 그사이 저장된 결과를 한 번은
   assert.equal(store.getState().trip?.runId, "r1");
 });
 
+/** 설정 응답은 요청받은 순간의 목록으로 만들고, 화면에 닿는 순서는 테스트가 정한다. */
+function holdConfigs() {
+  const releases: (() => void)[] = [];
+  server.get = (path) => {
+    if (path !== "config") return null;
+    const res = json({ ...store.getState().config, history: server.history });
+    return new Promise((resolve) => releases.push(() => resolve(res)));
+  };
+  return releases;
+}
+
+test("이어서 고치면 앞 실행의 늦은 설정 응답이 새 목록을 덮지 않는다", async () => {
+  const releases = holdConfigs();
+  const revise = async (runId: string) => {
+    server.post = () => {
+      const trip = makeTrip("t1", runId);
+      save(trip);
+      return lines({ type: "result", trip });
+    };
+    const done = store.getState().revise("delete", { place });
+    while (store.getState().trip?.runId !== runId)
+      await new Promise((resolve) => setImmediate(resolve));
+    return { done };
+  };
+  const first = await revise("r1");
+  const second = await revise("r2");
+  // 나중 요청의 응답이 먼저, 앞 요청의 응답이 나중에 도착한다.
+  releases.at(-1)!();
+  await second.done;
+  releases[0]();
+  await first.done;
+  assert.equal(store.getState().config?.history[0].runId, "r2");
+});
+
 const ids = () => store.getState().config?.history.map((h) => h.threadId) ?? [];
 
 test("삭제: 보고 있던 일정이면 화면과 대화를 비우고 조건은 남긴다", async () => {
@@ -586,4 +620,64 @@ test("로그아웃: 실패하면 일정을 지키고, 이미 만료됐으면 로
     [trip, config, messages, loginRequired],
     [null, null, [], false],
   );
+});
+
+test("삭제: 지우기 전에 보낸 설정 응답이 늦게 와도 지운 일정이 돌아오지 않는다", async () => {
+  const releases = holdConfigs();
+  // 화면이 아직 모르는 일정이 늦은 응답에만 들어 있다. 응답을 버려도 목록에서 빠지면 안 된다.
+  save(makeTrip("t2", "r2"));
+  const late = store.getState().loadConfig();
+  server.get = null;
+  assert.equal(await store.getState().deleteThread("t1"), null);
+  releases[0]();
+  await late;
+  assert.deepEqual(ids(), ["t2"]);
+});
+
+test("로그아웃: 그 전에 보낸 설정 응답이 늦게 와도 앞 사람의 목록을 보이지 않는다", async () => {
+  store.setState({ config: { ...store.getState().config!, user: "kim" } });
+  const releases = holdConfigs();
+  const late = store.getState().loadConfig();
+  server.post = () => json({ ok: true });
+  assert.equal(await store.getState().logout(), null);
+  releases[0]();
+  await late;
+  assert.equal(store.getState().config, null);
+  // 다음 사람의 첫 설정은 정상으로 받는다.
+  server.post = () => json({ ok: true, user: "lee" });
+  server.get = (path) =>
+    path === "config"
+      ? Promise.resolve(json({ configured: true, user: "lee", history: [] }))
+      : null;
+  await store.getState().login("lee", "fake");
+  assert.equal(store.getState().config?.user, "lee");
+});
+
+test("다른 ID로 로그인: 앞 사람의 늦은 설정 응답이 먼저 와도 보이지 않는다", async () => {
+  store.setState({ config: { ...store.getState().config!, user: "kim" } });
+  const releases = holdConfigs();
+  const late = store.getState().loadConfig();
+  server.post = () => json({ ok: true, user: "lee" });
+  const login = store.getState().login("lee", "fake");
+  while (releases.length < 2)
+    await new Promise((resolve) => setImmediate(resolve));
+  releases[0]();
+  await late;
+  assert.equal(store.getState().config, null);
+  releases[1]();
+  await login;
+  assert.notEqual(store.getState().config, null);
+});
+
+test("삭제와 로그아웃이 실패하면 그 전에 보낸 설정 응답을 그대로 쓴다", async () => {
+  const releases = holdConfigs();
+  save(makeTrip("t2", "r2"));
+  const late = store.getState().loadConfig();
+  server.remove = () => json({ error: "실행 중" }, 409);
+  server.post = () => json({ error: "오류" }, 500);
+  assert.notEqual(await store.getState().deleteThread("t1"), null);
+  assert.equal(await store.getState().logout(), "오류");
+  releases[0]();
+  await late;
+  assert.deepEqual(ids(), ["t2", "t1"]);
 });
