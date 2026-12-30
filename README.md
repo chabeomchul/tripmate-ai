@@ -97,10 +97,10 @@ pnpm.cmd build; pnpm.cmd start
 
 Vercel 무료(Hobby) 요금제에서 실제 Claude와 로컬 임베딩을 실행하고, 일정은 무료 Upstash Redis에 저장합니다. 빌드 명령과 서울 리전(`icn1`)은 `vercel.json`에 있고, 임베딩 모델과 장소 색인은 빌드할 때 만들어 함께 배포합니다. 화면 이름은 2026년 12월 공식 문서 기준입니다.
 
-> **이 앱에는 로그인이 없어, 주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** 아래 2번으로 막고, Anthropic 콘솔에서 월 사용 한도도 정하세요.
+> **로그인을 켜지 않으면 주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** 아래 2번으로 막거나 [로그인](#로그인)을 켜고, Anthropic 콘솔에서 월 사용 한도도 정하세요.
 
 1. **저장소 가져오기:** [vercel.com/new](https://vercel.com/new)에서 이 GitHub 저장소를 고릅니다. 목록에 없으면 **Adjust GitHub App Permissions**에서 권한을 줍니다. 키는 아직 넣지 않고 배포합니다.
-2. **접속 막기:** 프로젝트의 **Deployment Protection**에서 [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)을 켜고 **All Deployments**를 고릅니다. 무료입니다. 기본값인 Standard Protection은 운영 주소를 막지 않습니다. 공개하려면 비용 위험을 감수하고 이 보호를 끕니다.
+2. **접속 막기:** 프로젝트의 **Deployment Protection**에서 [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)을 켜고 **All Deployments**를 고릅니다. 무료입니다. 기본값인 Standard Protection은 운영 주소를 막지 않습니다. Vercel 계정이 없는 사람도 쓰게 하려면 [로그인](#로그인)을 먼저 켜고 다시 배포한 뒤, 시크릿 창에서 로그인 화면이 나오는지 확인하고 이 보호를 끕니다.
 3. **Redis 연결:** [Upstash for Redis](https://vercel.com/marketplace/upstash/upstash-kv)에서 **Install**을 누르고 **Free** 요금제로 만든 뒤, 이 프로젝트의 Production에 연결합니다. `KV_REST_API_URL`과 `KV_REST_API_TOKEN`이 저절로 들어옵니다.
 4. **환경 변수:** 프로젝트의 [Environment Variables](https://vercel.com/docs/environment-variables/managing-environment-variables)에서 아래 값을 Production에 넣습니다. `ANTHROPIC_API_KEY`는 이 화면에서 직접 입력하고 종류를 **Secret**으로 고릅니다. 같은 화면의 **Enable access to System Environment Variables**도 켜져 있어야 앱이 Vercel에서 실행 중인지 압니다.
 5. **다시 배포:** **Deployments**에서 맨 위 배포의 `…` 메뉴를 열고 **Redeploy**를 누릅니다. 변수를 넣거나 바꾸면 [다시 배포해야](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project) 적용됩니다. 그 뒤로는 `main`이 바뀔 때마다 저절로 배포됩니다. 매주 장소를 [자동 갱신](#장소-자료)하는 커밋도 포함됩니다.
@@ -134,7 +134,7 @@ pnpm.cmd build; pnpm.cmd start               # 첫 번째 창
 pnpm.cmd share                               # 두 번째 창: https://….trycloudflare.com 주소가 나옵니다
 ```
 
-- **주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** 로그인과 횟수 제한이 없으니 아는 사람에게만 알리고 Anthropic 콘솔에서 월 사용 한도를 정하세요.
+- **주소를 아는 사람은 누구나 내 Claude 비용을 씁니다.** [로그인](#로그인)을 켜거나 아는 사람에게만 알리고, Anthropic 콘솔에서 월 사용 한도를 정하세요.
 - 정해진 이메일만 들어오게 하려면 `cloudflared tunnel --url http://localhost:3000 --allowed-mail 이메일`로 실행합니다.
 - PC와 두 창이 켜져 있을 때만 열립니다. `share` 창에서 Ctrl+C를 누르면 바로 닫히고, 다시 실행하면 주소가 바뀝니다.
 - [임시 주소](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)는 시험용이라 가동을 보장하지 않습니다.
@@ -211,12 +211,35 @@ ENABLE_DEBUG_MODE=true
 | `KV_REST_API_URL`                                    | 없음                              | Upstash Redis REST 주소. 토큰과 함께 넣으면 일정을 파일 대신 Redis에 저장합니다.   |
 | `KV_REST_API_TOKEN`                                  | 없음                              | 서버 전용. Upstash Redis REST 토큰                                                 |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 없음                              | 위 두 변수가 없을 때 대신 읽는 이름                                                |
+| `LOGIN_USERS`                                        | 없음                              | 서버 전용. 로그인 계정 목록. [로그인](#로그인)의 명령으로 만듭니다.                |
+| `LOGIN_SECRET`                                       | 없음                              | 서버 전용. 로그인 쿠키를 서명하는 32자 이상의 무작위 값                            |
 | `PLACE_DATA`                                         | `sample`                          | 장소 자료: `sample`(예시 100곳) 또는 `tour`(TourAPI에서 받은 실제 장소)            |
 | `TOUR_API_KEY`                                       | 없음                              | `pnpm places:update`에서만 씁니다. 앱 실행에는 필요 없습니다.                      |
 
 역할별 모델은 비워 두면 고른 LLM의 공통 모델을 사용합니다. `MAX_RETRY_COUNT`는 0~5 범위로 제한됩니다.
 
 값을 바꾸면 서버를 다시 시작하세요. `.env.local`은 git에서 제외됩니다. 키를 코드, 문서, 로그, 화면 캡처에 넣지 마세요.
+
+## 로그인
+
+회원가입 없이, 미리 만든 ID로만 들어오게 합니다. `LOGIN_USERS`와 `LOGIN_SECRET`을 둘 다 비워 두면 꺼져 있고 누구나 쓸 수 있습니다.
+
+1. 사람마다 다른 ID로 계정을 만듭니다. ID는 영문 소문자나 숫자로 시작하는 2~32자이고 소문자, 숫자, `_`, `-`만 씁니다.
+
+   ```powershell
+   pnpm.cmd logins:create --out .work/logins minsu jiwoo
+   ```
+
+2. `logins.txt`에는 ID와 비밀번호가 있습니다. 각자에게 자기 것만 전하고 파일은 지우거나 안전한 곳에 보관하세요. 비밀번호를 다시 알아낼 방법은 없습니다.
+3. `logins.env`의 두 줄을 배포 환경 변수(Vercel은 종류를 **Secret**으로) 또는 `.env.local`에 넣고, 다시 배포하거나 서버를 다시 시작합니다.
+
+명령은 비밀번호를 화면에 출력하지 않습니다. git에서 제외되지 않는 위치에는 저장하지 않고, 이미 있는 파일은 덮어쓰지 않습니다.
+
+- **설정 오류:** 둘 중 하나만 있거나 형식이 틀리면 열어 두지 않고 화면과 API를 모두 503으로 막습니다. 계정은 `ID:salt:해시`를 쉼표로 이은 값이고 공백을 넣지 않습니다. `LOGIN_SECRET`은 32자 이상입니다.
+- **일정:** 브라우저가 아니라 ID를 따라갑니다. 어느 기기에서든 같은 일정이 보이고, 비밀번호나 `LOGIN_SECRET`을 바꿔도 남습니다. 로그인을 켜기 전에 브라우저에 만든 일정은 옮겨지지 않습니다.
+- **유지 기간:** 30일입니다. 계정을 빼거나 비밀번호를 바꾸면 그 사람의 로그인이, `LOGIN_SECRET`을 바꾸면 모두의 로그인이 풀립니다. 로그아웃은 그 브라우저의 쿠키만 지웁니다.
+- **실패 제한:** 같은 접속 주소에서 한 ID를 10분 안에 5번 틀리면 그 ID를, ID와 관계없이 20번 틀리면 모든 ID를 10분 동안 막습니다. 다른 접속 주소에는 영향이 없습니다. 횟수는 Redis를 쓰면 여러 서버가 함께 세고, 아니면 서버 메모리에서 셉니다.
+- **Vercel이 아닌 곳:** 접속 주소를 믿을 수 없어 모두 한 주소로 셉니다. 누군가 계속 틀리면 다른 사람도 10분 동안 로그인하지 못할 수 있습니다. 이미 로그인한 사람은 그대로 씁니다.
 
 ## 장소 자료
 
@@ -247,7 +270,9 @@ ENABLE_DEBUG_MODE=true
 
 ## API와 세션 흐름
 
-1. `GET /api/config`: 설정, 실행 이력(`history`), 저장 문제 안내(`storageWarnings`)를 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict, 1년)가 발급됩니다.
+[로그인](#로그인)을 켰다면 먼저 `POST /api/login`에 `{ id, password }`를 보냅니다. 성공하면 `{ "ok": true, "user": "..." }`와 `tripmate_login` 쿠키(HttpOnly, SameSite=Strict, HTTPS에서는 Secure, 30일)를 받습니다. `POST /api/logout`은 쿠키를 지웁니다. 로그인하지 않은 요청은 화면이면 `/login?next=원래 경로`로 이동하고, API면 `{ "error": "...", "loginRequired": true }`와 401을 받습니다.
+
+1. `GET /api/config`: 로그인한 ID(`user`, 로그인이 꺼져 있으면 `null`), 설정, 실행 이력(`history`), 저장 문제 안내(`storageWarnings`)를 받고, `tripmate` 세션 쿠키(HttpOnly, SameSite=Strict, 1년)가 발급됩니다. 로그인하면 이 쿠키를 쓰지 않습니다.
 2. `POST /api/travel/generate`: 여행 조건을 보냅니다. 응답은 NDJSON 스트림입니다.
 3. `POST /api/travel/revise` 또는 `POST /api/chat`: `{ threadId, action, message, placeId? }`. `action`은 `chat | lock | unlock | delete | replace`입니다.
 4. `GET /api/travel/:threadId`, `GET /api/workflow/:runId`: 같은 세션에서만 조회됩니다(`workflow`는 debug 전용).
@@ -263,17 +288,17 @@ NDJSON은 한 줄에 JSON 하나입니다.
 
 실패하면 마지막 줄이 `{"type":"error","error":"..."}`입니다. HTTP 200이어도 마지막 줄의 `type`을 확인해야 합니다.
 
-| 상태 | 의미                                                                                 |
-| ---- | ------------------------------------------------------------------------------------ |
-| 400  | 입력 검증 실패                                                                       |
-| 401  | 세션 없음·만료                                                                       |
-| 403  | 다른 Origin, 또는 debug 꺼짐                                                         |
-| 404  | 경로 없음, 해당 세션의 여행 아님                                                     |
-| 409  | 같은 세션의 요청이 진행 중                                                           |
-| 429  | 서버 전체에서 일정 3개를 이미 실행 중                                                |
-| 500  | 저장된 일정이 깨졌거나 저장 폴더 또는 Redis를 쓸 수 없음                             |
-| 502  | 검색·인덱싱 중 API 오류                                                              |
-| 503  | 고른 LLM이나 검색에 필요한 키 없음, LLM·Mock 설정값 오류, 또는 일정을 저장할 곳 없음 |
+| 상태 | 의미                                                                                         |
+| ---- | -------------------------------------------------------------------------------------------- |
+| 400  | 입력 검증 실패                                                                               |
+| 401  | 로그인 필요(`loginRequired`), ID나 비밀번호가 틀림, 세션 없음·만료                           |
+| 403  | 다른 Origin, 또는 debug 꺼짐                                                                 |
+| 404  | 경로 없음, 해당 세션의 여행 아님                                                             |
+| 409  | 같은 세션의 요청이 진행 중                                                                   |
+| 429  | 서버 전체에서 일정 3개를 이미 실행 중, 또는 로그인을 너무 많이 틀림(`Retry-After`초 뒤 가능) |
+| 500  | 저장된 일정이 깨졌거나 저장 폴더 또는 Redis를 쓸 수 없음                                     |
+| 502  | 검색·인덱싱 중 API 오류                                                                      |
+| 503  | 고른 LLM이나 검색에 필요한 키 없음, LLM·Mock·로그인 설정값 오류, 또는 일정을 저장할 곳 없음  |
 
 ### 일정 저장
 
@@ -287,7 +312,7 @@ NDJSON은 한 줄에 JSON 하나입니다.
 
 어느 쪽이든 서버를 껐다 켜거나 다시 배포해도 일정이 남고, 대화로 이어서 바꿀 수 있습니다. 단, Render 무료 서버는 파일을 보존하지 않습니다.
 
-- 어느 일정이 내 것인지는 브라우저 쿠키로 정합니다. 쿠키를 지우거나 다른 브라우저로 열면 저장된 일정이 있어도 목록에 나오지 않습니다.
+- 어느 일정이 내 것인지는 로그인한 ID로 정하고, 로그인이 꺼져 있으면 브라우저 쿠키로 정합니다. 이때는 쿠키를 지우거나 다른 브라우저로 열면 저장된 일정이 있어도 목록에 나오지 않습니다.
 - 일정은 자동으로 지우지 않습니다. 일정마다 최근 실행 3건만 로그와 검색 원본을 남기고, 그 이전 실행은 일정과 비용만 남깁니다.
 - 여행 조건과 메모를 앱에서 따로 암호화하지 않고 저장합니다. API 키와 쿠키 값은 넣지 않습니다.
 - 저장하지 못하면 결과와 함께 이유를 알립니다. 결과는 그 서버의 메모리에만 남습니다. 내 PC에서는 서버를 끄기 전에 문제를 해결하고 새로고침하면 다시 저장합니다. Vercel에서는 다른 서버로 연결되면 보이지 않을 수 있으니 필요한 내용을 바로 적어 두세요.

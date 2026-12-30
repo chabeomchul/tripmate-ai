@@ -9,6 +9,19 @@ import {
   type Log,
 } from "@/types";
 import { config } from "@/lib/config";
+import {
+  brokenMessage,
+  checkPassword,
+  isLoginSpace,
+  issueLogin,
+  loginCookie,
+  loginSeconds,
+  loginSettings,
+  loginSpace,
+  loginUser,
+  requiredMessage,
+} from "@/lib/login";
+import { limited } from "@/lib/login-limit";
 import { PublicError, publicError } from "@/lib/ai/models";
 import { runTrip, takeCommitted } from "@/lib/graph";
 import { places, search, ensureIndex } from "@/lib/rag";
@@ -22,8 +35,15 @@ export const maxDuration = 300;
  * 저장과 응답을 마칠 30초를 남기고 먼저 끝낸다.
  */
 const runSeconds = 270;
-const sessionId = (req: NextRequest) =>
-  req.cookies.get("tripmate")?.value || "";
+/**
+ * 로그인했으면 ID로 정한 공간을 쓰고 tripmate 쿠키는 보지 않는다.
+ * 로그인이 꺼져 있으면 쿠키를 쓰되, 로그인한 사람의 공간을 적어 넣은 쿠키는 받지 않는다.
+ */
+function sessionId(req: NextRequest, user: string | null) {
+  if (user) return loginSpace(user);
+  const id = req.cookies.get("tripmate")?.value || "";
+  return isLoginSpace(id) ? "" : id;
+}
 /**
  * 브라우저가 연결을 끊어 응답이 끝나도 Vercel이 실행과 저장을 마칠 때까지 함수를 유지하게 한다.
  * 라우트를 직접 부르는 테스트에는 Next의 요청 범위가 없고, 유지할 함수도 없다.
@@ -45,12 +65,29 @@ function withWarning(store: TripStore, trip: Trip): Trip {
 function error(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
-/** 저장소 오류도 원인만 담은 JSON으로 답한다. */
+/**
+ * proxy를 지나온 요청도 로그인을 다시 확인한다. user는 로그인한 ID이고, 로그인이 꺼져 있으면 null이다.
+ * 저장소 오류도 원인만 담은 JSON으로 답한다.
+ */
 const guarded =
-  (handle: (req: NextRequest) => Promise<Response>) =>
+  (handle: (req: NextRequest, user: string | null) => Promise<Response>) =>
   async (req: NextRequest) => {
     try {
-      return await handle(req);
+      const settings = loginSettings();
+      if (settings.state === "off") return await handle(req, null);
+      if (settings.state === "broken") return error(brokenMessage, 503);
+      const path = req.nextUrl.pathname.slice(5);
+      if (req.method === "POST" && path === "login")
+        return await login(req, settings);
+      const user = loginUser(settings, req);
+      if (!user)
+        return NextResponse.json(
+          { error: requiredMessage, loginRequired: true },
+          { status: 401 },
+        );
+      return req.method === "POST" && path === "logout"
+        ? logout(req)
+        : await handle(req, user);
     } catch (e) {
       if (e instanceof PublicError) return error(e.message, 500);
       throw e;
@@ -64,6 +101,53 @@ function crossOrigin(req: NextRequest) {
     (!URL.canParse(origin) || new URL(origin).host !== req.headers.get("host"))
   );
 }
+const loginSchema = z.object({
+  id: z.string().min(1).max(64),
+  password: z.string().min(1).max(200),
+});
+async function login(
+  req: NextRequest,
+  settings: Extract<ReturnType<typeof loginSettings>, { state: "on" }>,
+) {
+  if (crossOrigin(req)) return error("허용되지 않은 요청입니다.", 403);
+  const body = loginSchema.safeParse(await req.json().catch(() => null));
+  if (!body.success) return error("ID와 비밀번호를 확인하세요.");
+  const { id, password } = body.data;
+  const result = await limited(req.headers, id, () =>
+    checkPassword(settings.users, id, password),
+  );
+  if ("retryAfter" in result) {
+    const res = error(
+      `로그인을 여러 번 틀렸습니다. ${Math.ceil(result.retryAfter / 60)}분 뒤 다시 시도하세요.`,
+      429,
+    );
+    res.headers.set("Retry-After", String(result.retryAfter));
+    return res;
+  }
+  if (!result.ok) return error("ID 또는 비밀번호가 올바르지 않습니다.", 401);
+  const res = NextResponse.json({ ok: true, user: id });
+  res.cookies.set(loginCookie, issueLogin(settings, id), {
+    ...cookieOptions(req),
+    maxAge: loginSeconds,
+  });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+function logout(req: NextRequest) {
+  if (crossOrigin(req)) return error("허용되지 않은 요청입니다.", 403);
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(loginCookie, "", { ...cookieOptions(req), maxAge: 0 });
+  return res;
+}
+/** 배포에서는 앞단의 서버가 HTTPS를 처리하고 원래 방식을 헤더로 알려 준다. */
+const cookieOptions = (req: NextRequest) => ({
+  httpOnly: true,
+  sameSite: "strict" as const,
+  path: "/",
+  secure:
+    req.nextUrl.protocol === "https:" ||
+    !!req.headers.get("x-forwarded-proto")?.startsWith("https"),
+});
 function visible(t: Trip): Trip {
   if (config().debug) return t;
   return {
@@ -82,9 +166,9 @@ function visible(t: Trip): Trip {
     },
   };
 }
-export const GET = guarded(async (req) => {
+export const GET = guarded(async (req, user) => {
   const path = req.nextUrl.pathname.slice(5);
-  let id = sessionId(req);
+  let id = sessionId(req, user);
   let store = openStore(id);
   if (path === "config") {
     if (!store) {
@@ -92,13 +176,18 @@ export const GET = guarded(async (req) => {
       store = openStore(id, true)!;
     }
     // busy는 연결이 끊긴 화면이 서버 실행의 완료 여부를 판단하는 데 쓴다.
-    const res = NextResponse.json({ ...config(), ...(await store.overview()) });
-    res.cookies.set("tripmate", id, {
-      httpOnly: true,
-      sameSite: "strict",
-      path: "/",
-      maxAge: 365 * 24 * 60 * 60,
+    const res = NextResponse.json({
+      ...config(),
+      ...(await store.overview()),
+      user,
     });
+    if (!user)
+      res.cookies.set("tripmate", id, {
+        httpOnly: true,
+        sameSite: "strict",
+        path: "/",
+        maxAge: 365 * 24 * 60 * 60,
+      });
     res.headers.set("Cache-Control", "no-store");
     return res;
   }
@@ -171,9 +260,9 @@ const lockMessages = {
   busy: "진행 중인 요청을 기다려 주세요.",
   full: "지금 다른 일정을 만드는 요청이 많습니다. 잠시 후 다시 시도하세요.",
 };
-export const DELETE = guarded(async (req) => {
+export const DELETE = guarded(async (req, user) => {
   if (crossOrigin(req)) return error("허용되지 않은 요청입니다.", 403);
-  const id = sessionId(req);
+  const id = sessionId(req, user);
   const store = openStore(id);
   if (!store)
     return error("세션이 만료되었습니다. 페이지를 새로고침하세요.", 401);
@@ -190,11 +279,11 @@ export const DELETE = guarded(async (req) => {
     await lock.release();
   }
 });
-export const POST = guarded(async (req) => {
+export const POST = guarded(async (req, user) => {
   const started = Date.now();
   const path = req.nextUrl.pathname.slice(5);
   if (crossOrigin(req)) return error("허용되지 않은 요청입니다.", 403);
-  const id = sessionId(req);
+  const id = sessionId(req, user);
   const store = openStore(id);
   if (!store)
     return error("세션이 만료되었습니다. 페이지를 새로고침하세요.", 401);

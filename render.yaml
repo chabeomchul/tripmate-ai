@@ -1,5 +1,5 @@
 # Render 무료 서버에 올리는 체험판. Mock 모드라 API 키가 필요 없고 AI 비용도 나가지 않는다.
-# 키(ANTHROPIC_API_KEY 등)를 여기에 넣지 않는다. 로그인 기능이 없어 누구나 비용을 쓸 수 있다.
+# 키(ANTHROPIC_API_KEY 등)를 여기에 넣지 않는다. 로그인을 켜지 않은 체험판이라 누구나 비용을 쓸 수 있다.
 services:
   - type: web
     name: tripmate-ai

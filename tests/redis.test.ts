@@ -45,7 +45,7 @@ function environment(extra: Record<string, string>) {
   const env = {} as NodeJS.ProcessEnv;
   for (const [name, value] of Object.entries(process.env))
     if (
-      !/^(KV_|UPSTASH_|VERCEL|OPENAI_|ANTHROPIC_|TOUR_|ENABLE_)|^(LLM|EMBEDDING)_PROVIDER$|^PLACE_DATA$/.test(
+      !/^(KV_|UPSTASH_|LOGIN_|VERCEL|OPENAI_|ANTHROPIC_|TOUR_|ENABLE_)|^(LLM|EMBEDDING)_PROVIDER$|^PLACE_DATA$/.test(
         name,
       )
     )
