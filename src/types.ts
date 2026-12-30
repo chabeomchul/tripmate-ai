@@ -57,7 +57,8 @@ export const interests = [
   "쇼핑",
   "사진 명소",
 ] as const;
-const money = z.number().int().min(0).max(1e9);
+export const maxMoney = 1e9;
+const money = z.number().int().min(0).max(maxMoney);
 const time = z.iso.time({ precision: -1 });
 export const preferences = z
   .object({

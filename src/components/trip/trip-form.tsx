@@ -14,7 +14,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
-import { days, interests, type Preferences } from "@/types";
+import { days, interests, maxMoney, type Preferences } from "@/types";
 import { cn } from "@/components/lib/cn";
 import { dateLabel, peopleLabel, won } from "@/components/lib/format";
 import {
@@ -168,6 +168,7 @@ export function TripForm() {
             invalid={!!errors.budget}
             onChange={(budget) => set({ budget })}
           />
+          <BudgetButtons />
         </Field>
 
         <div className="grid grid-cols-2 gap-3 md:col-span-2">
@@ -289,7 +290,11 @@ export function TripForm() {
           {errors.form ? (
             <p className="text-danger">{errors.form}</p>
           ) : (
-            <p>예산 {won(p.budget)}, 항공권 제외</p>
+            <p>
+              {p.budget
+                ? `예산 ${won(p.budget)}, 항공권 제외`
+                : "총예산을 입력하세요"}
+            </p>
           )}
         </div>
         <Button
@@ -307,6 +312,46 @@ export function TripForm() {
 }
 
 const tripLength = (n: number) => (n === 1 ? "당일 여행" : `${n - 1}박 ${n}일`);
+
+const budgetSteps = [100, 10, 1];
+function BudgetButtons() {
+  const budget = useTripStore((s) => s.draft.budget);
+  const set = useTripStore((s) => s.setDraft);
+  const [spoken, setSpoken] = useState("");
+  function change(next: number) {
+    set({ budget: next });
+    setSpoken(`총예산 ${won(next)}`);
+  }
+  const style = "px-0 text-sm tabular-nums";
+  return (
+    <div className="mt-1.5 grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4 md:grid-cols-2 lg:grid-cols-4">
+      {budgetSteps.map((step) => (
+        <Button
+          key={step}
+          variant="outline"
+          className={style}
+          aria-label={`총예산에 ${step}만원 더하기`}
+          disabled={budget >= maxMoney}
+          onClick={() => change(Math.min(budget + step * 10_000, maxMoney))}
+        >
+          +{step}만원
+        </Button>
+      ))}
+      <Button
+        variant="outline"
+        className={style}
+        aria-label="총예산 초기화"
+        onClick={() => change(0)}
+      >
+        초기화
+      </Button>
+      {/* 버튼은 입력칸의 값을 바꾸므로 바뀐 금액을 화면 낭독기에 따로 알린다. */}
+      <span role="status" className="sr-only">
+        {spoken}
+      </span>
+    </div>
+  );
+}
 
 type SectionProps = {
   open: boolean;

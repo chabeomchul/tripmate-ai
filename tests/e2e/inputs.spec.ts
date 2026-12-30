@@ -63,6 +63,61 @@ test("예산 0원과 관심사 없음은 필드에 안내한다", async ({ page 
   await expect(resultHeading(page)).toHaveCount(0);
 });
 
+test("총예산 버튼은 금액을 더하고 상한에서 멈추며 초기화한다", async ({
+  page,
+}) => {
+  const f = await openHome(page);
+  const budget = f.getByRole("textbox", { name: "총예산" });
+  const add = (n: number) =>
+    f.getByRole("button", { name: `총예산에 ${n}만원 더하기` });
+  const reset = f.getByRole("button", { name: "총예산 초기화" });
+  await expect(f.getByRole("button", { name: /만원 더하기$/ })).toHaveCount(3);
+  for (const n of [100, 10, 1]) await add(n).click();
+  await add(1).press("Enter");
+  await expect(budget).toHaveValue("1,920,000");
+  await expect(f).toContainText("예산 1,920,000원, 항공권 제외");
+
+  await reset.press("Space");
+  await expect(budget).toHaveValue("");
+  await expect(f).toContainText("총예산을 입력하세요");
+  await expect(f).toContainText("항공료를 뺀 전체 인원 예산");
+  await f.getByRole("button", { name: "일정 만들기" }).click();
+  await expect(f).toContainText("총예산은 1원 이상 10억 원 이하로");
+  await expect(budget).toBeFocused();
+  await add(10).click();
+  await expect(f).not.toContainText("총예산은 1원 이상 10억 원 이하로");
+
+  await budget.fill("999500000");
+  await add(100).click();
+  await expect(budget).toHaveValue("1,000,000,000");
+  await expect(add(1)).toBeDisabled();
+  await budget.fill("9999999999");
+  await expect(add(100)).toBeDisabled();
+  await reset.click();
+  await expect(add(100)).toBeEnabled();
+
+  // 손가락으로 누를 크기를 지키고, 글자가 버튼 밖으로 나가거나 꺾이지 않는다.
+  for (const width of [320, 390, 768, 800, 1024, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const button of [add(100), add(10), add(1), reset]) {
+      const box = await button.evaluate((b) => {
+        const text = document.createRange();
+        text.selectNodeContents(b);
+        const [outer, inner] = [b, text].map((x) => x.getBoundingClientRect());
+        return {
+          height: outer.height,
+          spare: outer.width - inner.width,
+          lines: inner.height,
+        };
+      });
+      expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
+      expect(box.spare, `${width}px`).toBeGreaterThanOrEqual(4);
+      expect(box.lines, `${width}px`).toBeLessThan(30);
+    }
+    await noHorizontalScroll(page);
+  }
+});
+
 test("중학생 동반 액티비티 관심사가 일정에 보인다", async ({ page }) => {
   await fillDemo(page, 800000);
   await form(page).getByText("자연경관", { exact: true }).click();
