@@ -14,3 +14,6 @@ test-results/
 /AGENTS.md
 # 저장한 일정(개인 기록)
 /.data/
+
+# 로그인 계정과 비밀번호
+/logins.txt
