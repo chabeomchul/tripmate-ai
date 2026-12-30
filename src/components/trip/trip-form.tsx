@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import {
   Checkbox,
   controlClass,
+  DateInput,
   Field,
   Input,
   MoneyInput,
@@ -116,11 +117,8 @@ export function TripForm() {
           error={errors.startDate}
           className="md:col-span-2"
         >
-          <Input
+          <DateInput
             id="trip-startDate"
-            type="date"
-            // 연도를 4자리로 제한해 숫자를 이어서 입력할 수 있게 한다.
-            max="9999-12-31"
             value={p.startDate}
             aria-invalid={!!errors.startDate}
             aria-describedby="trip-startDate-note"
@@ -143,11 +141,8 @@ export function TripForm() {
           }
           className="md:col-span-2"
         >
-          <Input
+          <DateInput
             id="trip-endDate"
-            type="date"
-            // 연도를 4자리로 제한해 숫자를 이어서 입력할 수 있게 한다.
-            max="9999-12-31"
             value={p.endDate}
             min={p.startDate || undefined}
             aria-invalid={!!errors.endDate}

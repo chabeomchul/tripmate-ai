@@ -52,6 +52,46 @@ test("날짜 오류는 필드에 안내하고 요청을 보내지 않는다", as
   await noHorizontalScroll(page);
 });
 
+test("날짜 칸은 눌렀을 때만 달력을 연다", async ({ page }) => {
+  const f = await openHome(page);
+  for (const label of ["가는 날", "오는 날"]) {
+    const input = f.getByLabel(label);
+    const isOpen = () => input.evaluate((el) => el.matches(":open"));
+    // Tab과 focus()로 들어오면 열리지 않는다.
+    await input.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(input).toBeFocused();
+    expect(await isOpen(), label).toBe(false);
+
+    const { width, height } = (await input.boundingBox())!;
+    // 숫자, 빈 곳, 달력 아이콘
+    for (const x of [30, width / 2, width - 20]) {
+      await input.click({ position: { x, y: height / 2 } });
+      await expect.poll(isOpen, { message: `${label} ${x}` }).toBe(true);
+      await page.waitForTimeout(300);
+      expect(await isOpen(), `${label} ${x}: 바로 닫힘`).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect.poll(isOpen).toBe(false);
+    }
+  }
+});
+
+test("달력을 열 수 없는 브라우저에서도 날짜를 직접 입력한다", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    HTMLInputElement.prototype.showPicker = () => {
+      throw new DOMException("막힘", "NotAllowedError");
+    };
+  });
+  const f = await openHome(page);
+  const start = f.getByLabel("가는 날");
+  await start.click({ position: { x: 20, y: 20 } });
+  await page.keyboard.type("20270115", { delay: 50 });
+  await expect(start).toHaveValue("2027-01-15");
+});
+
 test("예산 0원과 관심사 없음은 필드에 안내한다", async ({ page }) => {
   const f = await openHome(page);
   await f.getByRole("textbox", { name: "총예산" }).fill("0");

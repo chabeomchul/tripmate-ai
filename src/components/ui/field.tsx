@@ -47,6 +47,25 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(controlClass, className)} {...props} />;
 }
 
+/** 아이콘뿐 아니라 칸 어디를 눌러도 브라우저 달력이 열리는 날짜 칸 */
+export function DateInput(props: ComponentProps<"input">) {
+  return (
+    <Input
+      type="date"
+      // 연도를 4자리로 제한해 숫자를 이어서 입력할 수 있게 한다.
+      max="9999-12-31"
+      onClick={(e) => {
+        try {
+          e.currentTarget.showPicker();
+        } catch {
+          // 달력을 열 수 없는 브라우저에서는 직접 입력한다.
+        }
+      }}
+      {...props}
+    />
+  );
+}
+
 type MoneyProps = {
   id: string;
   value: number;
