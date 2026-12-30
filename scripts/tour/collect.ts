@@ -5,15 +5,23 @@ import { categories, type Category, type Place } from "@/types";
 import { TourError, type Client, type Item, type Operation, type Page } from "./client";
 import { convert, listProblem, nameOf, regionOf, type Raw } from "./convert";
 import { kindOf } from "./kinds";
+import popularity from "./popularity.json";
 import { clean } from "./text";
 
-/** 종류별 목표 수. 합계 300곳 */
+/**
+ * 종류별 목표 수. 합계 500곳. 하루 일정에서 가장 자주 쓰는 관광지와 음식점을 많이 늘리고,
+ * 실내 명소는 TourAPI 후보가 80곳 안팎이라 55곳까지만 잡는다.
+ */
 export const goals: Record<Category, number> = {
-  attraction: 75, restaurant: 70, cafe: 45, activity: 35, indoor: 35, hotel: 40,
+  attraction: 125, restaurant: 135, cafe: 75, activity: 55, indoor: 55, hotel: 55,
 };
 export const contentTypes = ["12", "14", "28", "32", "38", "39"];
-/** 상세 정보를 볼 후보는 목표의 몇 배까지 받을지 */
-const poolRatio = 2.5;
+/** 상세 정보를 볼 후보는 목표의 몇 배까지 받을지. 새 서버에서도 하루 한도(950) 안에 끝나는 값 */
+const poolRatio = 1.5;
+/** 비짓제주 인기점수(TourAPI 콘텐츠 번호별)와 운영중단 표시. scripts/tour/make-popularity.ts가 만든다. */
+export type Popularity = { scores: Record<string, number>; closed: string[] };
+/** 종류 안에서 가장 인기 있는 곳이 받는 가산점. 지역 감점(한 곳마다 0.25)과 정보 충실도(0~7)에 견줘 정했다. */
+const popularityWeight = 4;
 const rows = 100;
 /** 연달아 이만큼 실패하면 서비스 장애로 보고 멈춘다. */
 const maxFailuresInRow = 8;
@@ -73,22 +81,24 @@ export function choosePool(
   drops: Map<string, number>,
   ratio = poolRatio,
   previous: ReadonlySet<string> = new Set(),
+  { scores, closed }: Popularity = popularity,
 ) {
   const drop = (reason: string) => void drops.set(reason, (drops.get(reason) ?? 0) + 1);
   const seen: Item[] = [];
   const queues = new Map<Category, Map<string, Candidate[]>>();
   const known = (item: Item) => previous.has("tour-" + item.contentid);
   // 같은 곳이 두 번 등록됐으면 기존 것을 남기도록 기존 장소를 먼저 본다.
-  // 사진이 등록된 곳은 소개 정보도 충실한 편이라 먼저 본다. 사진 자체는 저장하지 않는다.
+  // 그다음은 인기점수 순이고, 점수가 없으면 사진이 등록된 곳(소개 정보도 충실한 편)부터 본다.
   const ordered = [...items].sort(
     (a, b) =>
       Number(known(b)) - Number(known(a)) ||
+      (scores[b.contentid] ?? 0) - (scores[a.contentid] ?? 0) ||
       Number(!!b.firstimage) - Number(!!a.firstimage) ||
       (b.modifiedtime ?? "").localeCompare(a.modifiedtime ?? "") ||
       a.contentid.localeCompare(b.contentid),
   );
   for (const item of ordered) {
-    const problem = listProblem(item);
+    const problem = closed.includes(item.contentid) ? "폐업·휴업 표시" : listProblem(item);
     if (problem) {
       drop(problem);
       continue;
@@ -108,28 +118,42 @@ export function choosePool(
     const regional = [...(queues.get(category)?.values() ?? [])];
     const picked = regional.flat().filter((c) => known(c.item));
     const lists = regional.map((list) => list.filter((c) => !known(c.item)));
-    const size = Math.round(goals[category] * ratio);
+    // 숙소 요금은 상세를 받아야 알 수 있고 인기 있는 곳은 비싸서, 싼 숙소가 남도록 후보를 더 본다.
+    const size = Math.round(goals[category] * (category === "hotel" ? ratio + 1 : ratio));
     for (let turn = 0; picked.length < size && lists.some((l) => l.length > turn); turn++)
       for (const list of lists) if (list[turn] && picked.length < size) picked.push(list[turn]);
     return picked;
   });
 }
 type Scored = { place: Place; quality: number; code: string };
+/** 1박 요금대: 8만 원 미만, 15만 원 미만, 그 이상 */
+const tier = ({ basePrice }: Place) => (basePrice < 80000 ? 0 : basePrice < 150000 ? 1 : 2);
 /**
  * 기존 자료에 있던 곳(previous)을 먼저 고르고, 빈자리는 정보가 충실한 곳부터 채운다.
  * 이미 많이 고른 지역과 세부 분류는 순위를 낮춘다.
  */
-export function choosePlaces(scored: Scored[], previous: ReadonlySet<string> = new Set()): Place[] {
+export function choosePlaces(
+  scored: Scored[],
+  previous: ReadonlySet<string> = new Set(),
+  { scores }: Popularity = popularity,
+): Place[] {
+  const score = (s: Scored) => scores[s.place.id.slice(5)] ?? 0;
   return categories.flatMap((category) => {
     const found = scored.filter((s) => s.place.category === category);
+    // 점수 크기는 종류마다 크게 달라, 종류 안의 순위(0~1)로 바꿔 쓴다. 점수가 없으면 0이다.
+    const ranked = found.map(score).filter(Boolean).sort((a, b) => a - b);
+    const popular = (s: Scored) => (score(s) ? (ranked.lastIndexOf(score(s)) + 1) / ranked.length : 0);
     const picked: Scored[] = [];
     const varied = category !== "restaurant" && category !== "cafe" && category !== "hotel";
     const groups = [true, false].map((old) => found.filter((s) => previous.has(s.place.id) === old));
     for (const left of groups) while (left.length && picked.length < goals[category]) {
       const value = (s: Scored) =>
-        s.quality -
+        s.quality +
+        popularityWeight * popular(s) -
         0.25 * picked.filter((p) => p.place.region === s.place.region).length -
-        (varied ? 0.15 * picked.filter((p) => p.code === s.code).length : 0);
+        (varied ? 0.15 * picked.filter((p) => p.code === s.code).length : 0) -
+        // 예산이 적은 여행도 일정이 되도록 숙소 요금대를 섞는다.
+        (category === "hotel" ? 0.3 * picked.filter((p) => tier(p.place) === tier(s.place)).length : 0);
       const best = left.reduce((a, b) =>
         value(b) > value(a) || (value(b) === value(a) && b.place.id < a.place.id) ? b : a,
       );

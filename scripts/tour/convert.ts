@@ -42,7 +42,8 @@ const closedNow = /현재[^.\n]{0,25}(폐업|휴업|휴관|(운영|영업)(하�
 export function listProblem(item: Item): string | null {
   const title = nameOf(item);
   if (item.showflag === "0") return "비공개";
-  if (closedDown.test(title)) return "폐업·휴업 표시";
+  // "휴관"은 휴무일 안내에도 쓰이므로 이름에 적힌 경우만 문 닫은 곳으로 본다.
+  if (closedDown.test(title) || /휴관|(운영|영업)\s*중단/.test(title)) return "폐업·휴업 표시";
   if (!/^\d{1,12}$/.test(item.contentid ?? "") || !title || title.length > 60) return "이름·번호 오류";
   if (!kindOf(item.lclsSystm3 ?? "", title)) return "일정에 맞지 않는 분류";
   const address = clean(item.addr1);
