@@ -2,6 +2,7 @@ import {
   preferences as preferencesSchema,
   type Category,
   type Day,
+  type Place,
   type Preferences,
 } from "@/types";
 import { price, schedule } from "@/lib/engine";
@@ -32,6 +33,39 @@ const isTime = (v: string | null): v is string =>
   !!v && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 const rejected = (text: string) => "반영하지 못한 요청: " + text;
+/** 이름 뒤에 가고 싶다는 말만 있는 요청. "새벽에" 같은 다른 조건이 섞이면 맞지 않는다. */
+const visitWish =
+  /^(·(에도?|[을를은는이가도과와랑]|이랑|하고)?)+꼭?((가|보|가보|들르|방문하|구경하)고싶(어요?|습니다|다|음|네요|은데요?)|(넣어|추가해|포함해)(줘|주세요)|방문)?$/;
+const refusal = /빼|제외|삭제|없애|말고|싫|않|안\s*가|지\s*마/;
+const plainName = (name: string) => name.replace(/\[.*?\]|\(.*?\)|\s/g, "");
+
+/** 해석하지 못한 문장이라도 이름을 말한 장소가 확정된 일정에 있으면 실패로 알리지 않는다. */
+export function settleNamed(
+  notices: string[],
+  visited: Place[],
+  request: string,
+) {
+  const here = new Set(visited.map((place) => plainName(place.name)));
+  // "송악산 진지동굴"을 "송악산"으로 읽지 않도록 긴 이름부터 찾는다.
+  const names = unique(places.map((place) => plainName(place.name))).sort(
+    (a, b) => b.length - a.length,
+  );
+  return notices.flatMap((notice) => {
+    if (!notice.startsWith(rejected(""))) return [notice];
+    let rest = notice.slice(rejected("").length).replace(/\s/g, "");
+    const asked = names.filter((name) => {
+      const found = rest.includes(name);
+      rest = rest.replaceAll(name, "·");
+      return found;
+    });
+    // 쉼표로 나뉘어 이름만 남은 문장은 전체 요청에 빼 달라는 말이 없을 때만 가고 싶다는 뜻으로 본다.
+    const wished =
+      visitWish.test(rest) && (!rest.endsWith("·") || !refusal.test(request));
+    const missing = asked.filter((name) => !here.has(name));
+    if (!wished || missing.length === asked.length) return [notice];
+    return missing.length ? [rejected(`${missing.join(", ")} 방문`)] : [];
+  });
+}
 const on = (day: number | null) => (day === null ? "" : `${day}일차 `);
 
 function mergePreferences(
