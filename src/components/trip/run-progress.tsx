@@ -11,11 +11,17 @@ import { nodes } from "@/types";
 import { localWaitHint } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
 import { durationLabel } from "@/components/lib/format";
-import { nodeInfo, nodeLabel, summarizeNodes } from "@/components/lib/workflow";
+import {
+  estimateProgress,
+  nodeInfo,
+  nodeLabel,
+  summarizeNodes,
+} from "@/components/lib/workflow";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { StopWaiting } from "./run-recovery";
 import { RunTimer, StepTimer } from "./run-timer";
+import { useElapsed } from "@/hooks/use-elapsed";
 import { useTripStore } from "@/stores/trip-store";
 
 // 조건에 따라 지나가지 않는 노드는 실제로 실행됐을 때만 보여 준다.
@@ -88,6 +94,8 @@ export function RunProgress() {
           {localSearch && searching && !run.recovering && (
             <p className="mt-1 text-[15px] text-basalt">{localWaitHint}</p>
           )}
+          {/* 다시 시도하며 결과를 찾는 중에는 받은 이벤트가 없어 진행 정도를 모른다. */}
+          {(latest || !run.recovering) && <ProgressBar />}
         </div>
       )}
       <ol className="mt-6 grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -126,6 +134,44 @@ export function RunProgress() {
         })}
       </ol>
     </section>
+  );
+}
+
+/** 예상 시간으로 어림한 진행 정도. 연결이 끊기면 그 자리에 멈추고 회색으로 바뀐다. */
+function ProgressBar() {
+  const { logs, lastEventAt, recovering, disconnectedAt } = useTripStore(
+    (s) => s.run,
+  );
+  const seconds = useElapsed(lastEventAt, !recovering, disconnectedAt);
+  const percent = estimateProgress(logs, seconds);
+  // 정확한 값이 아니고 화면 낭독기가 매초 읽지 않도록 5% 단위로만 알린다.
+  const rounded = Math.floor(percent / 5) * 5;
+  return (
+    <div className="mt-4 flex items-center gap-3">
+      <div
+        role="progressbar"
+        aria-label="일정 생성 진행률"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={rounded}
+        aria-valuetext={`약 ${rounded}%${recovering ? ", 결과 확인 중" : ""}`}
+        className="h-2.5 flex-1 overflow-hidden rounded-full bg-line"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-1000 ease-linear",
+            recovering ? "bg-basalt/50" : "bg-lagoon",
+          )}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <span
+        aria-hidden
+        className="w-14 text-right text-sm text-basalt tabular-nums"
+      >
+        약 {rounded}%
+      </span>
+    </div>
   );
 }
 

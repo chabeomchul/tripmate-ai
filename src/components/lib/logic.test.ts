@@ -30,6 +30,7 @@ import { restoredReasons, splitQueries } from "./trip-text";
 import { validatePreferences } from "./validate";
 import {
   displayStatus,
+  estimateProgress,
   llmPlanned,
   nodeLabel,
   readStateDiff,
@@ -157,6 +158,67 @@ test("로그: 같은 실행은 갱신하고 재실행은 따로 센다", () => {
     [state.executions, state.totalMs, state.retries],
     [2, 50, 1],
   );
+});
+
+test("진행률: 재조정으로 단계가 다시 돌아도 뒤로 가지 않고 100%에 닿지 않는다", () => {
+  const plan = [
+    "retrievePlaces",
+    "rankPlaces",
+    "generateItinerary",
+    "buildSchedule",
+    "calculateBudget",
+    "validateItinerary",
+  ];
+  const visits = [
+    ...["parseRequest", ...plan].map((nodeName) => ({ nodeName, round: 0 })),
+    ...[1, 2, 3].flatMap((round) =>
+      ["reviseItinerary", ...plan].map((nodeName) => ({ nodeName, round })),
+    ),
+    { nodeName: "finalizeItinerary", round: 3 },
+  ];
+  let logs: Log[] = [];
+  let last = estimateProgress(logs, 100);
+  assert.equal(last, 0);
+  const next = (seconds: number) => {
+    const value = estimateProgress(logs, seconds);
+    assert.ok(value >= last && value < 100, `${last} → ${value}`);
+    last = value;
+  };
+  visits.forEach(({ nodeName, round }, i) => {
+    const log = {
+      nodeExecutionId: String(i),
+      nodeName,
+      status: "running",
+      retryCount: round,
+    } as Log;
+    logs = upsertLog(logs, log);
+    for (const seconds of [0, 1, 10, 60, 600]) next(seconds);
+    logs = upsertLog(logs, { ...log, status: "success" });
+    next(0);
+    // 이 화면이 모르는 단계가 끼어도 그 자리에 머문다.
+    const unknown = { ...log, nodeExecutionId: `x${i}`, nodeName: "newNode" };
+    assert.equal(estimateProgress([...logs, unknown], 0), last);
+  });
+});
+
+test("진행률: 초안이 오래 걸리면 계속 차오르되 점점 느려지고 단계 끝에 닿지 않는다", () => {
+  const log = {
+    nodeExecutionId: "1",
+    nodeName: "generateItinerary",
+    status: "running",
+    retryCount: 0,
+  } as Log;
+  const at = (seconds: number) => estimateProgress([log], seconds);
+  const end = estimateProgress([{ ...log, status: "success" }], 0);
+  const steps = [0, 46, 92, 138, 184].map(at);
+  const gains = steps.slice(1).map((value, i) => value - steps[i]);
+  gains.forEach((gain, i) => {
+    assert.ok(gain > 0);
+    if (i) assert.ok(gain < gains[i - 1]);
+  });
+  // 가장 긴 단계라 예상 시간 동안 눈에 띄게 움직인다.
+  assert.ok(gains[0] > 30, String(gains[0]));
+  assert.ok(at(3600) < end);
 });
 
 test("State Diff: 전후 형식과 단순 값 형식을 구분한다", () => {

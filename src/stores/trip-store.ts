@@ -46,6 +46,8 @@ export type Run = {
   request?: TripRequest;
   /** 끊긴 요청의 결과를 서버에서 확인하는 중 */
   recovering?: boolean;
+  /** 연결이 끊긴 시각. 그 뒤로는 어디까지 진행됐는지 알 수 없다. */
+  disconnectedAt?: number;
   pending?: Pending;
   /** 세션이 바뀌어 이 일정을 더 수정할 수 없음 */
   threadLost?: boolean;
@@ -378,7 +380,11 @@ export const useTripStore = create<Store>()((set, get) => {
       const target = stillRunning ? unresolved : pending;
       // 새 일정은 runId 없이는 내 결과인지 알 수 없다. 수정은 여행 ID로 찾을 수 있다.
       if (!target.runId && !target.threadId) return fail(e);
-      patchRun({ recovering: true, pending: target });
+      patchRun({
+        recovering: true,
+        disconnectedAt: Date.now(),
+        pending: target,
+      });
       try {
         let result: Check = { state: "running" };
         // runId도 받지 못했다면 서버에 닿지 않았을 수 있어 실행 중일 때만 더 기다린다.

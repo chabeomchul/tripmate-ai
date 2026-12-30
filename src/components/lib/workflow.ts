@@ -116,6 +116,45 @@ export function summarizeNodes(logs: Log[]) {
   return map;
 }
 
+/**
+ * 한 회차가 지나는 순서와 단계별 예상 시간(초). 실제 Claude로 한 번 잰 값이라 어림이다.
+ * 재조정은 잰 적이 없어 요청 해석과 같게 둔다.
+ */
+const roundSteps = [
+  { names: ["parseRequest", "reviseItinerary"], expected: 2.5 },
+  { names: ["retrievePlaces"], expected: 15.5 },
+  { names: ["rankPlaces"], expected: 0.5 },
+  { names: ["generateItinerary"], expected: 46 },
+  { names: ["buildSchedule"], expected: 0.5 },
+  { names: ["calculateBudget"], expected: 0.5 },
+  { names: ["validateItinerary"], expected: 0.5 },
+  { names: ["finalizeItinerary", "requestUserAdjustment"], expected: 0.5 },
+];
+const roundSeconds = roundSteps.reduce((sum, step) => sum + step.expected, 0);
+/** 첫 회차는 0~90%, 재조정은 회차마다 남은 구간의 절반(90~95, 95~97.5…)을 쓴다. */
+const roundStart = (round: number) => (round ? 100 - 20 / 2 ** round : 0);
+
+/**
+ * 일정 생성이 얼마나 왔는지 어림한 0 이상 100 미만의 값.
+ * seconds는 마지막 이벤트를 받은 뒤 지난 시간이다. 예상보다 오래 걸리면 단계의 끝에 닿지 않고 느려진다.
+ */
+export function estimateProgress(logs: Log[], seconds: number) {
+  const stepOf = (log: Log) =>
+    roundSteps.findIndex((step) => step.names.includes(log.nodeName));
+  const log = logs.filter((l) => stepOf(l) >= 0).at(-1);
+  if (!log) return 0;
+  const index = stepOf(log);
+  const { expected } = roundSteps[index];
+  const before = roundSteps
+    .slice(0, index)
+    .reduce((sum, step) => sum + step.expected, 0);
+  const share =
+    log.status === "running" ? seconds / Math.hypot(expected, seconds) : 1;
+  const start = roundStart(log.retryCount);
+  const width = roundStart(log.retryCount + 1) - start;
+  return start + (width * (before + expected * share)) / roundSeconds;
+}
+
 export function sumTokens(logs: Log[]) {
   return logs.reduce(
     (sum, { tokenUsage: t }) =>
