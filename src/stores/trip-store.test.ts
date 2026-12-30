@@ -411,6 +411,35 @@ test("한도를 넘긴 채 깨어나도 그사이 저장된 결과를 한 번은
   assert.equal(store.getState().trip?.runId, "r1");
 });
 
+test("이어서 고치면 앞 실행의 늦은 설정 응답이 새 목록을 덮지 않는다", async () => {
+  // 설정 응답은 요청받은 순간의 목록으로 만들고, 화면에 닿는 순서는 테스트가 정한다.
+  const releases: (() => void)[] = [];
+  server.get = (path) => {
+    if (path !== "config") return null;
+    const res = json({ ...store.getState().config, history: server.history });
+    return new Promise((resolve) => releases.push(() => resolve(res)));
+  };
+  const revise = async (runId: string) => {
+    server.post = () => {
+      const trip = makeTrip("t1", runId);
+      save(trip);
+      return lines({ type: "result", trip });
+    };
+    const done = store.getState().revise("delete", { place });
+    while (store.getState().trip?.runId !== runId)
+      await new Promise((resolve) => setImmediate(resolve));
+    return { done };
+  };
+  const first = await revise("r1");
+  const second = await revise("r2");
+  // 나중 요청의 응답이 먼저, 앞 요청의 응답이 나중에 도착한다.
+  releases.at(-1)!();
+  await second.done;
+  releases[0]();
+  await first.done;
+  assert.equal(store.getState().config?.history[0].runId, "r2");
+});
+
 const ids = () => store.getState().config?.history.map((h) => h.threadId) ?? [];
 
 test("삭제: 보고 있던 일정이면 화면과 대화를 비우고 조건은 남긴다", async () => {
