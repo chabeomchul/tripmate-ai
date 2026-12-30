@@ -2,20 +2,20 @@
 
 ## 구성과 계약
 
-| 영역             | 파일                             | 계약                                                                                         |
-| ---------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
-| 타입·입력 스키마 | `src/types.ts`                   | `preferences`, `change`, `Trip`, `Log`, `nodes`                                              |
-| 설정             | `src/lib/config.ts`              | `config()`                                                                                   |
-| LLM 호출         | `src/lib/ai/models.ts`           | `structured`, `structuredWithTools`, `toolLoop`, `publicError`                               |
-| 계산·검증        | `src/lib/engine.ts`              | `travel`, `schedule`, `budget`, `validate`                                                   |
-| API              | `src/app/api/[...path]/route.ts` | NDJSON, 세션                                                                                 |
-| 로그인 확인      | `src/proxy.ts`                   | 로그인하지 않은 화면은 `/login`으로, API는 401. 설정 오류는 503                              |
-| 로그인           | `src/lib/login.ts`               | 설정 읽기, 비밀번호 확인, 쿠키 서명과 확인, `loginSpace(id)`                                 |
-| 로그인 실패 제한 | `src/lib/login-limit.ts`         | 10분 동안 주소와 ID별 5번, 주소별 20번                                                       |
-| 일정 저장        | `src/lib/store/index.ts`         | `openStore()`이 돌려주는 `TripStore`(파일 또는 Redis)                                        |
-| 저장 형식        | `src/lib/storage.ts`             | `encodeTrip`, `decodeTrip`, `addRun`, 파일 읽기와 쓰기                                       |
-| RAG              | `src/lib/rag/index.ts`           | `places`, `ensureIndex()`, `search(opts)`                                                    |
-| Graph            | `src/lib/graph/index.ts`         | `runTrip({input, sessionId, threadId, runId, emit, signal?, committed?})`, `takeCommitted()` |
+| 영역             | 파일                             | 계약                                                                                                                                  |
+| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 타입·입력 스키마 | `src/types.ts`                   | `preferences`, `change`, `Trip`, `Log`, `nodes`                                                                                       |
+| 설정             | `src/lib/config.ts`              | `config()`                                                                                                                            |
+| LLM 호출         | `src/lib/ai/models.ts`           | `structured`, `structuredWithTools`, `toolLoop`, `publicError`                                                                        |
+| 계산·검증        | `src/lib/engine.ts`              | `travel`, `schedule`, `budget`, `validate`                                                                                            |
+| API              | `src/app/api/[...path]/route.ts` | NDJSON, 세션, 로그인 재확인. `POST /api/logout`은 로그인한 상태에서만 200과 쿠키 삭제, 로그인이 없거나 만료됐으면 401 `loginRequired` |
+| 로그인 확인      | `src/proxy.ts`                   | 로그인하지 않은 화면은 `/login`으로, API는 401. 설정 오류는 503                                                                       |
+| 로그인           | `src/lib/login.ts`               | 설정 읽기, 비밀번호 확인, 쿠키 서명과 확인, `loginSpace(id)`                                                                          |
+| 로그인 실패 제한 | `src/lib/login-limit.ts`         | 10분 동안 주소와 ID별 5번, 주소별 20번                                                                                                |
+| 일정 저장        | `src/lib/store/index.ts`         | `openStore()`이 돌려주는 `TripStore`(파일 또는 Redis)                                                                                 |
+| 저장 형식        | `src/lib/storage.ts`             | `encodeTrip`, `decodeTrip`, `addRun`, 파일 읽기와 쓰기                                                                                |
+| RAG              | `src/lib/rag/index.ts`           | `places`, `ensureIndex()`, `search(opts)`                                                                                             |
+| Graph            | `src/lib/graph/index.ts`         | `runTrip({input, sessionId, threadId, runId, emit, signal?, committed?})`, `takeCommitted()`                                          |
 
 ## 입력 검증 (Zod)
 
