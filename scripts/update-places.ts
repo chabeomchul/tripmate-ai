@@ -9,7 +9,7 @@ import { changes, collect, goals, openUsage, readJson, writeJson } from "./tour/
 /** 개발계정 한도는 기능별 하루 1,000건이다. 다른 곳에서 쓴 호출을 감안해 조금 남긴다. */
 const dailyLimit = 950;
 /** 이보다 적게 모이면 기존 자료를 덮어쓰지 않는다. */
-const minimum = 200;
+const minimum = 400;
 
 async function main() {
   const key = decodeKey(process.env.TOUR_API_KEY);
