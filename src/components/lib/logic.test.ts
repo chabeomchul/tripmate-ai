@@ -21,6 +21,7 @@ import {
   officialRows,
   phoneHref,
 } from "./place-info";
+import { loginUrl, safeNext } from "./login";
 import { tripToMarkdown } from "./markdown";
 import { editMoney } from "./money";
 import { readNdjson } from "./ndjson";
@@ -695,4 +696,25 @@ test("지워진 로그: 이전 서버 응답과 불러온 로그를 구분한다
   // 목록을 받은 뒤 지워졌거나, 지워지기 전에 이미 불러온 경우
   assert.equal(logsRemoved({ hasLogs: true }, []), true);
   assert.equal(logsRemoved({ hasLogs: false }, [{}]), false);
+});
+
+test("로그인 후 이동: 같은 사이트의 화면 경로만 따른다", () => {
+  assert.equal(safeNext("/developer?tab=rag#top"), "/developer?tab=rag#top");
+  for (const bad of [
+    null,
+    "",
+    "developer",
+    "https://evil.example",
+    "//evil.example",
+    "/\\evil.example",
+    "/\t/evil.example",
+    "/.//evil.example",
+    "/x/..//evil.example",
+    "javascript:alert(1)",
+    "/login?next=/login",
+    "/api/config",
+  ])
+    assert.equal(safeNext(bad), "/", String(bad));
+  assert.equal(loginUrl("/"), "/login");
+  assert.equal(safeNext("/loginhelp"), "/loginhelp");
 });

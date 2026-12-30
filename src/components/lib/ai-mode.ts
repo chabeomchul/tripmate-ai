@@ -21,6 +21,8 @@ export type AppConfig = {
   storageWarnings?: string[];
   /** 일정을 저장하는 곳. missing은 Vercel에 데이터베이스가 연결되지 않은 상태다. */
   storage?: "file" | "redis" | "missing";
+  /** 로그인한 ID. 로그인 기능이 꺼져 있으면 null이고, 이전 서버 응답에는 없다. */
+  user?: string | null;
   history: HistoryItem[];
 };
 type NewerField = "mockSearch" | "provider" | "embeddingProvider";

@@ -7,7 +7,13 @@ import {
   savedLabel,
   type SavedTrip,
 } from "@/components/lib/history";
+import { cn } from "@/components/lib/cn";
 import { Button } from "@/components/ui/button";
+import {
+  Dropdown,
+  dropdownPanel,
+  dropdownSummary,
+} from "@/components/ui/dropdown";
 import { useTripStore } from "@/stores/trip-store";
 
 const nameOf = (trip: SavedTrip) => trip.title || "제목 없는 일정";
@@ -39,20 +45,8 @@ export function TripHistory() {
         {status}
       </span>
       {trips.length > 0 && (
-        <details
-          ref={menu}
-          className="relative"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || !menu.current?.open) return;
-            menu.current.open = false;
-            menu.current.querySelector("summary")?.focus();
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget))
-              e.currentTarget.open = false;
-          }}
-        >
-          <summary className="flex min-h-11 list-none items-center gap-1.5 rounded-lg px-2.5 text-[15px] font-semibold text-basalt hover:bg-foam hover:text-ink sm:px-3 [&::-webkit-details-marker]:hidden">
+        <Dropdown ref={menu}>
+          <summary className={dropdownSummary}>
             <History className="size-4" aria-hidden />
             <span className="max-sm:sr-only">지난 일정</span>
             <ChevronDown className="size-4 max-sm:hidden" aria-hidden />
@@ -60,7 +54,7 @@ export function TripHistory() {
           {/* 버튼 사이의 빈 곳을 눌러도 초점이 목록 안에 남도록 tabIndex를 둔다. */}
           <ul
             tabIndex={-1}
-            className="absolute right-0 mt-1 max-h-80 w-80 overflow-y-auto rounded-xl border bg-white p-1.5 shadow-panel max-sm:fixed max-sm:inset-x-4 max-sm:top-17 max-sm:w-auto"
+            className={cn(dropdownPanel, "max-h-80 w-80 overflow-y-auto")}
           >
             {trips.map((trip) => (
               <li key={trip.threadId} className="flex items-center gap-1">
@@ -101,7 +95,7 @@ export function TripHistory() {
               </li>
             ))}
           </ul>
-        </details>
+        </Dropdown>
       )}
       {target && (
         <DeleteDialog

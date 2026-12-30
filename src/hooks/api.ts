@@ -13,10 +13,26 @@ export class ApiError extends Error {
 /** 요청을 보낸 뒤 결과를 모르는 상태. 서버는 연결이 끊겨도 실행을 마치고 저장한다. */
 export class DisconnectedError extends ApiError {}
 
+/** 로그인하지 않았거나 만료되어 서버가 아무 일도 하지 않은 상태 */
+export class LoginRequiredError extends ApiError {
+  constructor() {
+    super("로그인이 만료되었습니다. 다시 로그인한 뒤 시도하세요.", 401);
+  }
+}
+
+let notifyLoginRequired = () => {};
+/** 어느 화면의 요청이든 로그인이 필요하다는 답을 받으면 알려 준다. */
+export const onLoginRequired = (listener: () => void) => {
+  notifyLoginRequired = listener;
+};
+// 로그인하기 전에 보낸 요청의 늦은 401로 다시 로그인하라고 하지 않게 구분한다.
+let logins = 0;
+
 const offline =
   "서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도하세요.";
 
 async function request(path: string, init?: RequestInit) {
+  const sentAt = logins;
   const res = await fetch(`/api/${path}`, {
     credentials: "same-origin",
     ...init,
@@ -26,7 +42,12 @@ async function request(path: string, init?: RequestInit) {
   if (res.ok) return res;
   const body = (await res.json().catch(() => null)) as {
     error?: string;
+    loginRequired?: boolean;
   } | null;
+  if (res.status === 401 && body?.loginRequired) {
+    if (sentAt === logins) notifyLoginRequired();
+    throw new LoginRequiredError();
+  }
   throw new ApiError(
     body?.error ?? `요청을 처리하지 못했습니다. (HTTP ${res.status})`,
     res.status,
@@ -47,6 +68,12 @@ export const postJson = async <T>(path: string, body: unknown = {}) =>
 
 export const deleteJson = async <T>(path: string) =>
   (await (await request(path, { method: "DELETE" })).json()) as T;
+
+export async function postLogin(id: string, password: string) {
+  const { user } = await postJson<{ user: string }>("login", { id, password });
+  logins++;
+  return user;
+}
 
 type StreamEvent =
   | { type: "log"; log: Log }
