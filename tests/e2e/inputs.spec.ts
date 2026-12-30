@@ -119,6 +119,7 @@ test("총예산 버튼은 금액을 더하고 상한에서 멈추며 초기화�
 
   await reset.press("Space");
   await expect(budget).toHaveValue("");
+  await expect(reset).toBeFocused();
   await expect(f).toContainText("총예산을 입력하세요");
   await expect(f).toContainText("항공료를 뺀 전체 인원 예산");
   await f.getByRole("button", { name: "일정 만들기" }).click();
@@ -128,11 +129,20 @@ test("총예산 버튼은 금액을 더하고 상한에서 멈추며 초기화�
   await expect(f).not.toContainText("총예산은 1원 이상 10억 원 이하로");
 
   await budget.fill("999500000");
-  await add(100).click();
+  await add(100).press("Enter");
   await expect(budget).toHaveValue("1,000,000,000");
-  await expect(add(1)).toBeDisabled();
+  for (const n of [100, 10, 1]) {
+    await expect(add(n)).toBeDisabled();
+    await expect(add(n)).toHaveCSS("opacity", "0.5");
+  }
+  // 상한에 닿아도 키보드 사용자가 자리를 잃지 않고, 직접 넣은 더 큰 값은 줄지 않는다.
+  await expect(add(100)).toBeFocused();
   await budget.fill("9999999999");
+  const over = await budget.inputValue();
   await expect(add(100)).toBeDisabled();
+  await add(100).press("Enter");
+  await expect(add(100)).toBeFocused();
+  await expect(budget).toHaveValue(over);
   await reset.click();
   await expect(add(100)).toBeEnabled();
 

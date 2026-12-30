@@ -317,7 +317,9 @@ function BudgetButtons() {
     set({ budget: next });
     setSpoken(`총예산 ${won(next)}`);
   }
-  const style = "px-0 text-sm tabular-nums";
+  const full = budget >= maxMoney;
+  const style =
+    "px-0 text-sm tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
   return (
     <div className="mt-1.5 grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4 md:grid-cols-2 lg:grid-cols-4">
       {budgetSteps.map((step) => (
@@ -326,8 +328,11 @@ function BudgetButtons() {
           variant="outline"
           className={style}
           aria-label={`총예산에 ${step}만원 더하기`}
-          disabled={budget >= maxMoney}
-          onClick={() => change(Math.min(budget + step * 10_000, maxMoney))}
+          // disabled로 막으면 누르던 버튼에서 키보드 포커스가 사라진다.
+          aria-disabled={full}
+          onClick={() => {
+            if (!full) change(Math.min(budget + step * 10_000, maxMoney));
+          }}
         >
           +{step}만원
         </Button>
