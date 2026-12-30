@@ -216,8 +216,8 @@ test("진행률: 초안이 오래 걸리면 계속 차오르되 점점 느려지
     assert.ok(gain > 0);
     if (i) assert.ok(gain < gains[i - 1]);
   });
-  // 가장 긴 단계라 예상 시간 동안 눈에 띄게 움직인다.
-  assert.ok(gains[0] > 30, String(gains[0]));
+  // 잰 시간(46.3초)만큼 걸리면 끝나기 직전에 약 85%다.
+  assert.equal(Math.round(at(46)), 86);
   assert.ok(at(3600) < end);
 });
 

@@ -131,8 +131,14 @@ const roundSteps = [
   { names: ["finalizeItinerary", "requestUserAdjustment"], expected: 0.5 },
 ];
 const roundSeconds = roundSteps.reduce((sum, step) => sum + step.expected, 0);
-/** 첫 회차는 0~90%, 재조정은 회차마다 남은 구간의 절반(90~95, 95~97.5…)을 쓴다. */
-const roundStart = (round: number) => (round ? 100 - 20 / 2 ** round : 0);
+/**
+ * 첫 회차는 0~96%, 재조정은 회차마다 남은 구간의 절반(96~98, 98~99…)을 쓴다.
+ * 예상대로 걸리면 초안이 끝나기 직전에 약 85%가 되도록 stepShare와 함께 맞춘 값이다.
+ */
+const roundStart = (round: number) => (round ? 100 - 8 / 2 ** round : 0);
+/** 진행 중인 단계를 채운 비율. 예상 시간에 약 0.9이고, 그 뒤로는 1에 닿지 않고 느려진다. */
+const stepShare = (seconds: number, expected: number) =>
+  (1 + (expected / seconds) ** 6) ** (-1 / 6);
 
 /**
  * 일정 생성이 얼마나 왔는지 어림한 0 이상 100 미만의 값.
@@ -148,8 +154,7 @@ export function estimateProgress(logs: Log[], seconds: number) {
   const before = roundSteps
     .slice(0, index)
     .reduce((sum, step) => sum + step.expected, 0);
-  const share =
-    log.status === "running" ? seconds / Math.hypot(expected, seconds) : 1;
+  const share = log.status === "running" ? stepShare(seconds, expected) : 1;
   const start = roundStart(log.retryCount);
   const width = roundStart(log.retryCount + 1) - start;
   return start + (width * (before + expected * share)) / roundSeconds;

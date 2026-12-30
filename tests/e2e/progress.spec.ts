@@ -68,7 +68,7 @@ test("진행바: 초안 동안 차오르고, 재조정에 뒤로 가지 않고, 
   await expect(card.getByRole("heading")).toContainText("날짜별로 장소를");
   await expect(bar).toHaveAttribute("aria-valuenow", "25");
   await page.clock.runFor(30_000);
-  await expect.poll(now).toBeGreaterThanOrEqual(45);
+  await expect.poll(now).toBeGreaterThanOrEqual(65);
   await expect(bar).toHaveAttribute("aria-valuetext", /^약 \d+%$/);
   await noHorizontalScroll(page);
   await page.screenshot({
@@ -81,8 +81,7 @@ test("진행바: 초안 동안 차오르고, 재조정에 뒤로 가지 않고, 
   });
   // 예상보다 훨씬 오래 걸려도 초안 단계의 끝을 넘지 않는다.
   await page.clock.runFor(200_000);
-  await expect.poll(now).toBeGreaterThanOrEqual(80);
-  expect(await now()).toBeLessThan(90);
+  await expect.poll(now).toBe(90);
 
   for (const name of [
     "generateItinerary",
@@ -94,7 +93,7 @@ test("진행바: 초안 동안 차오르고, 재조정에 뒤로 가지 않고, 
   await run("reviseItinerary", 1);
   await page.evaluate(() => window.stream.send("retrievePlaces", "running", 1));
   await expect(card.getByRole("heading")).toContainText("어울리는 장소를");
-  await expect(bar).toHaveAttribute("aria-valuenow", "90");
+  await expect(bar).toHaveAttribute("aria-valuenow", "95");
 
   // 연결이 끊긴 뒤에는 서버가 아직 실행 중이라고 답해도 더 차오르지 않는다.
   await page.route("**/api/config", async (route) => {
