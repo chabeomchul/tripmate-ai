@@ -1,10 +1,10 @@
 # 교육 시연 (약 10분)
 
-> 아래 숫자는 `main` 32cc057의 **Mock 모드**를 2026-12-26에 Route Handler로 직접 실행해 얻은 값입니다(여행일 2027-01-09~11). 화면 흐름은 같은 코드에서 E2E(Edge)로 확인했지만 아래 순서 전체를 사람이 리허설하지는 않았습니다. 실제 AI 모드의 결과는 다릅니다.
+> 아래 숫자는 `main` bed1e61의 **Mock 모드**(예시 장소)를 2026-12-30에 Route Handler로 직접 실행해 확인한 값입니다(여행일 2027-01-09~11). 화면 흐름은 E2E(Edge)로 확인했지만 아래 순서 전체를 사람이 리허설하지는 않았습니다. 실제 AI 모드의 결과는 다릅니다.
 
 ## 준비
 
-`.env.local`에 `ENABLE_MOCK_MODE=true`, `ENABLE_DEBUG_MODE=true`, `PLACE_DATA=sample` 설정 후(아래 숫자는 예시 장소 100곳 기준) `pnpm.cmd dev`. 시연 첫머리에 "지금은 Mock이라 LLM 품질 시연이 아니다"라고 말합니다.
+`.env.local`에 `ENABLE_MOCK_MODE=true`, `ENABLE_DEBUG_MODE=true`, `PLACE_DATA=sample` 설정 후(아래 숫자는 예시 장소 100곳 기준) `pnpm.cmd dev`. `LOGIN_USERS`와 `LOGIN_SECRET`은 비워 둡니다(값이 있으면 로그인 화면이 먼저 나옵니다). 시연 첫머리에 "지금은 Mock이라 LLM 품질 시연이 아니다"라고 말합니다.
 
 ## 1. RAG 검색 실험실 (3분)
 
