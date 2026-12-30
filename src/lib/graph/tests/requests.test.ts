@@ -6,7 +6,7 @@ import { buildEdges, narrow, wide } from "@/components/dev/graph-layout";
 import { emptyPatch, type RequestPatch } from "@/lib/ai/schemas";
 import { graph, runTrip } from "@/lib/graph";
 import { interpretLocally } from "@/lib/graph/interpret";
-import { applyPatch } from "@/lib/graph/request";
+import { applyPatch, settleNamed } from "@/lib/graph/request";
 import { matchesKeyword, minimumBudget } from "@/lib/graph/rules";
 import {
   emptySearch,
@@ -325,4 +325,46 @@ test("화면의 그래프 연결이 실제 그래프와 같다", async () => {
         .sort(),
       actual,
     );
+});
+
+test("해석하지 못한 문장의 장소가 일정에 있으면 반영하지 못했다고 하지 않는다", () => {
+  const visited = places.filter((p) =>
+    ["성산일출봉", "비자림"].includes(p.name),
+  );
+  assert.equal(visited.length, 2);
+  const settle = (request: string, ...texts: string[]) =>
+    settleNamed(
+      (texts.length ? texts : [request]).map((t) => "반영하지 못한 요청: " + t),
+      visited,
+      request,
+    ).map((n) => n.replace("반영하지 못한 요청: ", ""));
+
+  for (const text of [
+    "성산일출봉에 가고 싶어요",
+    "성산 일출봉이랑 비자림도 꼭 보고 싶습니다",
+    "성산일출봉 넣어 주세요",
+    // 실제 AI는 요청을 짧게 줄여 적을 수 있다.
+    "성산일출봉 방문",
+  ])
+    assert.deepEqual(settle(text), [], text);
+  const list = "성산일출봉, 비자림에 가고 싶어요";
+  assert.deepEqual(settle(list, ...list.split(", ")), []);
+  assert.deepEqual(settle("성산일출봉과 만장굴을 보고 싶어요"), [
+    "만장굴 방문",
+  ]);
+
+  for (const text of [
+    "만장굴에 가고 싶어요",
+    "성산일출봉은 빼 주세요",
+    "성산일출봉에 가고 싶지 않아요",
+    "성산일출봉에 새벽에 가고 싶어요",
+    "성산일출봉과 가나다라폭포를 보고 싶어요",
+    "조용한 분위기",
+  ])
+    assert.deepEqual(settle(text), [text]);
+  const without = "성산일출봉, 비자림은 빼 주세요";
+  assert.deepEqual(
+    settle(without, ...without.split(", ")),
+    without.split(", "),
+  );
 });

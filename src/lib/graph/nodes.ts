@@ -31,7 +31,7 @@ import { callTool, createTools, describe, type ToolEnv } from "@/lib/tools";
 import { interpretLocally } from "./interpret";
 import type { NodeResult } from "./logging";
 import { planInput, planLocally, styleTargets } from "./planner";
-import { applyPatch, categoriesNeeded } from "./request";
+import { applyPatch, categoriesNeeded, settleNamed } from "./request";
 import {
   closedDaysOf,
   daysOfError,
@@ -824,11 +824,16 @@ function commit(state: State): Committed {
 export async function finalizeItinerary(state: State): Promise<NodeResult> {
   const { preferences: p, committed: before, budget } = state;
   const last = state.itinerary.at(-1)!;
-  const notices = [...state.notices, ...missingInterests(state)];
+  const settled = settleNamed(
+    state.notices,
+    state.itinerary.flatMap((d) => d.visits.map((v) => v.place)),
+    state.userRequest,
+  );
+  const notices = [...settled, ...missingInterests(state)];
   const revised = before?.itinerary.some((d) => d.visits.length);
   const finalResponse = [
     revised
-      ? state.applied
+      ? state.applied || settled.length < state.notices.length
         ? "요청을 반영해 일정을 확인했습니다."
         : "요청에서 반영할 수 있는 조건을 찾지 못했습니다."
       : `${days(p) - 1}박 ${days(p)}일 제주 일정을 만들었습니다.`,
