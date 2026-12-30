@@ -7,7 +7,8 @@
 ```mermaid
 flowchart LR
   UI[브라우저 UI<br/>일정 · 검색 실험실 · 그래프 시각화]
-  API[Route Handler<br/>세션 · Zod · NDJSON]
+  P[proxy.ts<br/>로그인 확인]
+  API[Route Handler<br/>로그인 재확인 · 세션 · Zod · NDJSON]
   G[LangGraph<br/>runTrip]
   R[RAG<br/>search · ensureIndex]
   E[engine<br/>일정 · 예산 · 검증]
@@ -17,7 +18,8 @@ flowchart LR
   D[(장소 데이터<br/>임베딩 캐시)]
   S[(일정 저장소<br/>파일 또는 Redis)]
 
-  UI -->|POST| API
+  UI -->|모든 요청| P
+  P -->|통과| API
   API -->|NDJSON log / result| UI
   API --> G
   API <-->|storage| S
@@ -86,7 +88,7 @@ sequenceDiagram
   participant A as API
   participant G as Graph
   B->>A: GET /api/config
-  A-->>B: 세션 쿠키 + 설정
+  A-->>B: 설정 (로그인이 꺼져 있으면 세션 쿠키도)
   B->>A: POST /api/travel/generate
   A->>A: Zod 검증, busy 잠금
   A->>A: 변경이면 저장소에서 그래프 상태 읽기
@@ -101,6 +103,25 @@ sequenceDiagram
   B->>A: POST /api/travel/revise (threadId)
   A-->>B: 로그 … 결과 (previousItinerary 포함)
 ```
+
+## 로그인
+
+`LOGIN_USERS`와 `LOGIN_SECRET`이 둘 다 비어 있으면 꺼져 있고, 브라우저마다 받은 세션 쿠키로 일정을 나눕니다. 켜면 두 곳에서 확인합니다.
+
+| 상태                      | 화면                           | API                                  |
+| ------------------------- | ------------------------------ | ------------------------------------ |
+| 꺼짐                      | 그대로 엶                      | 그대로 처리                          |
+| 켜짐, 로그인함            | 그대로 엶                      | 그 ID의 일정으로 처리                |
+| 켜짐, 로그인하지 않음     | `/login?next=원래 주소`로 보냄 | 401 `{ error, loginRequired: true }` |
+| 하나만 있거나 형식이 틀림 | `/login`까지 모두 503          | 503                                  |
+
+- `src/proxy.ts`: 화면과 API 앞에서 먼저 막습니다. `_next/`의 정적 파일, 아이콘, 그림 한 장, `/login`, `POST /api/login`만 로그인 없이 통과합니다.
+- `src/app/api/[...path]/route.ts`: proxy를 믿지 않고 모든 요청에서 다시 확인합니다.
+- 비밀번호: scrypt 해시만 환경 변수에 둡니다. 없는 ID도 같은 계산을 하고 같은 답을 줍니다.
+- 쿠키: `ID.만료 시각.서명`이며 30일 동안 씁니다. 서명에 그 계정의 salt와 해시가 들어가므로 비밀번호를 바꾸면 이전 쿠키가 풀립니다. 서버에 로그인 목록을 두지 않아 로그아웃은 그 브라우저의 쿠키만 지웁니다.
+- 일정: 세션 쿠키 값 대신 ID에서 만든 이름으로 저장합니다. 세션 쿠키에 그 이름을 넣어도 받지 않습니다.
+- 실패 제한: `src/lib/login-limit.ts`가 비밀번호를 계산하기 전에 시도를 먼저 셉니다. Redis를 쓰면 `tripmate:v1:login:`과 `tripmate:v1:login-lock:` 키에, 아니면 서버 메모리에 셉니다. Redis에 연결하지 못하면 맞는 비밀번호도 500으로 거절합니다.
+- 접속 주소: `VERCEL`이 있을 때만 `x-real-ip`를 믿고, 그 밖에는 모두 한 주소로 셉니다.
 
 ## 배포와 장소 갱신
 
@@ -134,7 +155,7 @@ Vercel 함수는 `/tmp`에만 쓸 수 있고 그 내용도 오래 남지 않아 
 - 변수: `KV_REST_API_URL`과 `KV_REST_API_TOKEN`을 읽고, 없으면 `UPSTASH_REDIS_REST_URL`과 `UPSTASH_REDIS_REST_TOKEN`을 읽습니다.
 - 요청: 새 패키지 없이 `fetch`로 [REST API](https://upstash.com/docs/redis/features/restapi)를 부릅니다. 명령 하나는 `POST {url}`, 여러 개는 `/pipeline`, 한꺼번에 적용할 것은 `/multi-exec`에 JSON 배열로 보내고, 토큰은 `Authorization: Bearer` 헤더에 넣습니다. 응답은 `{ result }` 또는 `{ error }`입니다.
 - 한도: 무료 요금제는 250MB, 월 명령 50만 건, 요청 한 건 10MB입니다. 파이프라인 안의 명령도 하나씩 셉니다.
-- 일정: `trip:<세션>:<일정>`에 파일과 같은 형식을 gzip으로 줄여 넣습니다. 목록은 `trips:<세션>` 해시에 실행 요약만 따로 두고, 둘을 한 트랜잭션으로 씁니다. 키 이름은 모두 `tripmate:v1:`로 시작하고 쿠키와 일정 ID는 해시만 씁니다. 만료 시간은 두지 않습니다.
+- 일정: `trip:<세션>:<일정>`에 파일과 같은 형식을 gzip으로 줄여 넣습니다. 목록은 `trips:<세션>` 해시에 실행 요약만 따로 두고, 둘을 한 트랜잭션으로 씁니다. 키 이름은 모두 `tripmate:v1:`로 시작하고 세션(쿠키 값 또는 로그인한 ID)과 일정 ID는 해시만 씁니다. 만료 시간은 두지 않습니다.
 - 잠금: 함수가 여러 개 떠도 세션당 1건, 전체 3건만 실행하도록 `lock:<세션>`과 `slot:<번호>`를 잡습니다. 함수가 강제로 멈춰도 310초 뒤 저절로 풀립니다.
 - 저장 실패: 결과를 그 함수의 메모리에 두었다가 다시 저장합니다. 그사이 다른 함수가 같은 일정을 바꿨으면 덮어쓰지 않습니다.
 
@@ -146,5 +167,5 @@ Vercel 함수는 `/tmp`에만 쓸 수 있고 그 내용도 오래 남지 않아 
 - LangGraph의 `MemorySaver`는 실행 한 번 동안만 씁니다. 실행이 끝나면 `takeCommitted`로 확정 상태를 꺼내 파일에 저장하고 메모리에서 지웁니다.
 - 쓰기: 임시 파일에 모두 쓴 뒤 이름을 바꿉니다. 도중에 꺼져도 이전 파일이 남습니다.
 - 읽기: 신뢰하지 않는 입력으로 보고 Zod로 검증합니다. 틀리면 그 파일만 건너뛰고 `storageWarnings`로 알립니다.
-- 이름: 쿠키 값과 일정 ID의 SHA-256 해시만 써서 값이 드러나거나 다른 경로를 가리키지 않습니다.
+- 이름: 세션(쿠키 값 또는 로그인한 ID)과 일정 ID의 SHA-256 해시만 써서 값이 드러나거나 다른 경로를 가리키지 않습니다.
 - 장소 정보도 함께 저장하므로 장소 자료가 바뀌어도 일정을 열 수 있습니다. 자료에서 사라진 곳이 있으면 변경 답변에서 알립니다.

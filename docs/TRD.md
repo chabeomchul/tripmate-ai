@@ -9,6 +9,9 @@
 | LLM 호출         | `src/lib/ai/models.ts`           | `structured`, `structuredWithTools`, `toolLoop`, `publicError`                               |
 | 계산·검증        | `src/lib/engine.ts`              | `travel`, `schedule`, `budget`, `validate`                                                   |
 | API              | `src/app/api/[...path]/route.ts` | NDJSON, 세션                                                                                 |
+| 로그인 확인      | `src/proxy.ts`                   | 로그인하지 않은 화면은 `/login`으로, API는 401. 설정 오류는 503                              |
+| 로그인           | `src/lib/login.ts`               | 설정 읽기, 비밀번호 확인, 쿠키 서명과 확인, `loginSpace(id)`                                 |
+| 로그인 실패 제한 | `src/lib/login-limit.ts`         | 10분 동안 주소와 ID별 5번, 주소별 20번                                                       |
 | 일정 저장        | `src/lib/store/index.ts`         | `openStore()`이 돌려주는 `TripStore`(파일 또는 Redis)                                        |
 | 저장 형식        | `src/lib/storage.ts`             | `encodeTrip`, `decodeTrip`, `addRun`, 파일 읽기와 쓰기                                       |
 | RAG              | `src/lib/rag/index.ts`           | `places`, `ensureIndex()`, `search(opts)`                                                    |
@@ -73,9 +76,10 @@ Mock의 평가 수치는 이 20문항을 보고 조정한 결과라 실제보다
 
 ## 비기능 요구
 
-- API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 응답이나 파일로 직렬화할 때 OpenAI·Anthropic·TourAPI 키 문자열과 `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
+- API 키는 서버 환경 변수로만 사용. 여행 결과와 로그를 응답이나 파일로 직렬화할 때 OpenAI·Anthropic·TourAPI 키와 `LOGIN_USERS`·`LOGIN_SECRET` 문자열, `apiKey`·`authorization`·`cookie`·`secret` 필드를 제거
 - debug 꺼짐: 검색 실험실·지식 조회 403, 로그는 요약 필드만, 결과의 `context`·`executionLogs`·`raw` 비움
-- 세션: HttpOnly 쿠키 1년. 동시 실행은 세션당 1건(409)·전체 3건(429)이며, Redis를 쓰면 여러 함수가 이 한도를 함께 셈. 파일 저장은 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음
+- 세션: 로그인이 꺼져 있으면 HttpOnly 쿠키 1년, 켜져 있으면 로그인한 ID. 동시 실행은 세션당 1건(409)·전체 3건(429)이며, Redis를 쓰면 여러 함수가 이 한도를 함께 셈. 파일 저장은 유휴 24시간 뒤 메모리에서만 내리고 다음 요청 때 파일에서 다시 읽음
+- 로그인: 쿠키는 HttpOnly, SameSite=Strict, HTTPS에서 Secure, 30일. 비밀번호는 scrypt(N=16384, r=8, p=1) 해시로만 보관. 실패 제한을 넘으면 429와 `Retry-After`. 자세한 동작은 [ARCHITECTURE](ARCHITECTURE.md#로그인) 참고
 - 저장 방식: `config()`의 `storage`가 `file`, `redis`, `missing` 중 하나. 조건은 [ARCHITECTURE](ARCHITECTURE.md#일정-저장) 참고
 - 파일 저장: `TRIP_DATA_DIR`(기본 `.data`) 아래 일정당 JSON 파일 하나, 형식 버전 1
 - 보존(파일과 Redis 공통): 일정은 사용자가 지울 때까지 보존하고, 로그와 검색 원본은 일정마다 최근 실행 3건만 유지
