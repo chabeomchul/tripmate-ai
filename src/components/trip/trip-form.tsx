@@ -171,7 +171,7 @@ export function TripForm() {
           <BudgetButtons />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3 md:col-span-2">
+        <div className="grid grid-cols-2 gap-3 md:col-span-3 lg:col-span-2">
           <Field id="trip-adults" label="성인">
             <Stepper
               id="trip-adults"
@@ -199,7 +199,7 @@ export function TripForm() {
           options={transports}
           value={p.transportation}
           onChange={(transportation) => set({ transportation })}
-          className="md:col-span-4 lg:col-span-2"
+          className="md:col-span-3 lg:col-span-2"
         />
         <Segmented
           name="travelStyle"

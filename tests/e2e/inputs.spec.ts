@@ -118,6 +118,37 @@ test("총예산 버튼은 금액을 더하고 상한에서 멈추며 초기화�
   }
 });
 
+test("인원은 두 자리여도 한 줄로 칸 안에 보인다", async ({ page }) => {
+  const f = await openHome(page);
+  for (const label of ["성인", "어린이"]) {
+    const more = f.getByRole("button", { name: `${label} 늘리기` });
+    while (await more.isEnabled()) await more.click();
+  }
+  for (const width of [320, 390, 768, 800, 900, 1023, 1024, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const id of ["trip-adults", "trip-children"]) {
+      const output = page.locator(`#${id}`);
+      await expect(output).toHaveText("30명");
+      const fit = await output.evaluate((o) => {
+        const text = o.getBoundingClientRect();
+        const [less, more] = [o.previousElementSibling, o.nextElementSibling];
+        return {
+          lines: text.height,
+          left: text.left - less!.getBoundingClientRect().right,
+          right: more!.getBoundingClientRect().left - text.right,
+          inside:
+            o.parentElement!.getBoundingClientRect().right -
+            more!.getBoundingClientRect().right,
+        };
+      });
+      expect(fit.lines, `${width}px`).toBeLessThan(30);
+      for (const gap of [fit.left, fit.right, fit.inside])
+        expect(gap, `${width}px`).toBeGreaterThanOrEqual(0);
+    }
+    await noHorizontalScroll(page);
+  }
+});
+
 test("중학생 동반 액티비티 관심사가 일정에 보인다", async ({ page }) => {
   await fillDemo(page, 800000);
   await form(page).getByText("자연경관", { exact: true }).click();
