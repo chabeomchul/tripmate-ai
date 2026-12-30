@@ -471,13 +471,26 @@ describe("로그인 없이 접근", () => {
     assert.deepEqual(failed, []);
   });
 
+  // Next는 주소 안의 //를 고치라며 같은 주소로 308을 답한다. 로그인과 무관하고 내용은 없다.
   test("절대 주소 형식의 요청 줄", async () => {
     for (const target of [
       s.origin + "/api/config",
       "http://localhost/developer",
       "http://evil.example/api/config",
-    ])
-      await assertClosed(s, "GET", target);
+    ]) {
+      const res = await s.send("GET", target);
+      assert.equal(res.status, 308, target);
+      assert.doesNotMatch(res.text, /"history"|"executionLogs"/, target);
+    }
+  });
+
+  test("proxy가 건너뛰는 이미지 최적화 주소로 API를 읽을 수 없다", async () => {
+    for (const url of ["/api/config", "/api/knowledge", "/developer"]) {
+      const target = `/_next/image?url=${encodeURIComponent(url)}&w=640&q=75`;
+      const res = await s.send("GET", target);
+      assert.ok(res.status >= 400, `${url} → ${res.status}`);
+      assert.doesNotMatch(res.text, /"history"|"latitude"|"configured"/, url);
+    }
   });
 
   test("Next 내부 데이터, RSC, 세그먼트 요청", async () => {
@@ -1006,11 +1019,11 @@ describe("ID별 일정", () => {
     await s2.stop();
   });
 
-  test("파일 저장: 두 서버에서 같은 ID의 일정을 함께 쓴다", async () => {
+  // 파일 저장은 README대로 여러 서버가 폴더를 함께 쓰는 것을 지원하지 않는다.
+  test("파일 저장: 다시 켠 서버에서도 같은 ID의 일정이 보인다", async () => {
+    const made = await generate(s, mine);
     const second = await start(loginOn(), data);
-    assert.deepEqual(await history(second, mine), await history(s, mine));
-    const made = await generate(second, mine);
-    assert.ok((await history(s, mine)).includes(made.threadId));
+    assert.ok((await history(second, mine)).includes(made.threadId));
     await second.stop();
   });
 
@@ -1100,6 +1113,21 @@ describe("LOGIN 설정이 없으면 지금과 같다", () => {
     s = await start();
   });
   after(() => s.stop());
+
+  test("로그인한 사람의 공간 이름을 tripmate 쿠키에 적어도 열리지 않는다", async () => {
+    const on = await start(loginOn());
+    const trip = await generate(on, await signIn(on, a));
+    await on.stop();
+    const off = await start({}, on.data);
+    for (const value of [`login:${a.id}`, `login%3A${a.id}`]) {
+      const cookie = "tripmate=" + value;
+      const url = "/api/travel/" + trip.threadId;
+      assert.equal((await off.send("GET", url, { cookie })).status, 404);
+      assert.equal((await off.send("DELETE", url, { cookie })).status, 401);
+      assert.deepEqual(await history(off, cookie), []);
+    }
+    await off.stop();
+  });
 
   test("화면과 API가 로그인 없이 열리고 tripmate 쿠키를 쓴다", async () => {
     for (const target of ["/", "/developer"])
