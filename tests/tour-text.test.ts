@@ -102,3 +102,28 @@ test("문장 정리: 태그, 특수 문자, 보이지 않는 문자", () => {
   assert.equal(parseMinutes("1시간 ~ 2시간"), 120);
   assert.equal(parseMinutes("코스마다 다름"), null);
 });
+
+test("요금·시간 회귀: 검증에서 틀렸던 원문", () => {
+  // 쇠소깍: 입장은 무료이고 뒤는 배삯이다.
+  assert.deepEqual(
+    parsePrice("- 쇠소깍: 무료\n- 조각배: 성인 2인 20,000원, 성인 2인+소인 1인 25,000원\n- 테우: 성인 1인 10,000원, 소인 1인 5,000원"),
+    { adult: 0, child: 0, estimated: false },
+  );
+  assert.equal(parsePrice("조각배: 성인 2인 20,000원, 성인 2인+소인 1인 25,000원"), null);
+  assert.deepEqual(parsePrice("무료\n[템플스테이]\n- 성인 40,000원"), { adult: 0, child: 0, estimated: false });
+  // 탐나라공화국: 1년권 묶음은 건너뛴다.
+  assert.deepEqual(
+    parsePrice("[국민여권]\n- 일반(1년) 20,000원\n- 5세~초등학생 10,000원\n[당일비자]\n- 일반 10,000원\n- 5세~초등학생 5,000원"),
+    { adult: 10000, child: 5000, estimated: false },
+  );
+  // 성산일출봉: 군인과 함께 적힌 어린이 요금.
+  assert.equal(parsePrice("- 어른 5,000원\n- 청소년/군인/어린이 2,500원")?.child, 2500);
+  // 글라글라하와이: "준비기간"은 쉬는 시간이다.
+  const bar = parseHours("11:30~23:00 (준비기간 15:00~17:00)", 60)!;
+  assert.deepEqual([bar.open, bar.close], ["17:00", "23:00"]);
+  // 방주교회: 바깥은 상시 개방이라 내부 시간을 방문 시간으로 쓰지 않는다.
+  assert.equal(
+    parseHours("[외부] 상시 개방\n[내부]\n- 화요일, 목요일 09:00~17:00\n- 수요일 13:00~17:00\n- 금요일 09:00~14:00", 60),
+    null,
+  );
+});

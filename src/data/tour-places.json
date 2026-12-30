@@ -485,7 +485,7 @@
   "latitude": 33.45808,
   "longitude": 126.9415,
   "adultPrice": 5000,
-  "childPrice": 5000,
+  "childPrice": 2500,
   "durationMinutes": 90,
   "openTime": "06:00",
   "closeTime": "18:00",
@@ -499,8 +499,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "closedWeekdays": [
    1
@@ -647,7 +646,7 @@
   "latitude": 33.2371,
   "longitude": 126.4274,
   "adultPrice": 2000,
-  "childPrice": 2000,
+  "childPrice": 1000,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "17:30",
@@ -661,8 +660,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "09:00~17:30",
@@ -688,7 +686,7 @@
   "latitude": 33.289868,
   "longitude": 126.368255,
   "adultPrice": 12000,
-  "childPrice": 12000,
+  "childPrice": 9000,
   "durationMinutes": 90,
   "openTime": "08:30",
   "closeTime": "18:00",
@@ -702,8 +700,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "[하절기/간절기(3월~11월)]- 08:30~18:30- 입장 마감 17:30[동절기(11월~2월)]- 08:30~18:00- 입장 마감 17:00",
@@ -800,13 +797,14 @@
   "region": "서귀포",
   "description": "제주도 서귀포시 하효동에 있는 쇠소깍은 원래는 소가 누워있는 형태라 하여 쇠둔이라는 지명이었는데 효돈천을 흐르는 담수와 해수가 만나 깊은 웅덩이를 만들고 있어 쇠소깍이라고 붙여졌다. 쇠는 소, 소는 웅덩이, 깎은 끝이라는 의미를 담고 있다.",
   "tags": [
-   "자연경관"
+   "자연경관",
+   "무료"
   ],
   "address": "제주특별자치도 서귀포시 쇠소깍로 104 (하효동)",
   "latitude": 33.253,
   "longitude": 126.6227,
-  "adultPrice": 20000,
-  "childPrice": 25000,
+  "adultPrice": 0,
+  "childPrice": 0,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "17:00",
@@ -815,13 +813,12 @@
   "rainAvailable": false,
   "source": "한국관광공사 TourAPI 국문 관광정보(자료 수정일 2026-12-18), 2026-12-26 확인",
   "isSample": false,
-  "pricingType": "PER_PERSON",
-  "basePrice": 20000,
+  "pricingType": "FREE",
+  "basePrice": 0,
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "- 쇠소깍: 상시 개방 - 체험: 하절기 09:00~18:00, 동절기 09:00~17:00 ※ 기상악화시 운항 중단",
@@ -1043,7 +1040,7 @@
   "latitude": 33.244717,
   "longitude": 126.559551,
   "adultPrice": 2000,
-  "childPrice": 2000,
+  "childPrice": 1000,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "22:00",
@@ -1057,8 +1054,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "09:00~22:00 (입장 마감 21:20)",
@@ -1155,13 +1151,14 @@
   "region": "중문",
   "description": "약천사는 제주도 서귀포시의 명물로 불리는 대형 사찰로, 대한불교조계종 제10교구 본사인 은해사의 말사이다. 본래는 약수암이라는 작은 암자였으나, 인근에 유명한 약수터가 있어 약천사라는 이름이 붙었다.",
   "tags": [
-   "문화·역사"
+   "문화·역사",
+   "무료"
   ],
   "address": "제주특별자치도 서귀포시 이어도로 293-28 (대포동)",
   "latitude": 33.246208,
   "longitude": 126.449555,
-  "adultPrice": 40000,
-  "childPrice": 30000,
+  "adultPrice": 0,
+  "childPrice": 0,
   "durationMinutes": 40,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -1170,8 +1167,8 @@
   "rainAvailable": false,
   "source": "한국관광공사 TourAPI 국문 관광정보(자료 수정일 2026-11-25), 2026-12-26 확인",
   "isSample": false,
-  "pricingType": "PER_PERSON",
-  "basePrice": 40000,
+  "pricingType": "FREE",
+  "basePrice": 0,
   "capacity": 1,
   "estimated": [
    "conditions",
@@ -1355,7 +1352,7 @@
   "latitude": 33.488719,
   "longitude": 126.800677,
   "adultPrice": 16000,
-  "childPrice": 16000,
+  "childPrice": 13000,
   "durationMinutes": 90,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -1369,8 +1366,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "- 09:00~18:00- 매표 마감 17:00※ 계절별로 이용시간이 상이하므로 자세한 이용시간은 공식 홈페이지 참조",
@@ -1394,7 +1390,7 @@
   "latitude": 33.237226,
   "longitude": 126.313336,
   "adultPrice": 1000,
-  "childPrice": 1000,
+  "childPrice": 500,
   "durationMinutes": 40,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -2632,8 +2628,8 @@
   "adultPrice": 0,
   "childPrice": 0,
   "durationMinutes": 40,
-  "openTime": "13:00",
-  "closeTime": "14:00",
+  "openTime": "09:00",
+  "closeTime": "17:00",
   "indoor": false,
   "parking": false,
   "rainAvailable": false,
@@ -2645,12 +2641,8 @@
   "estimated": [
    "conditions",
    "duration",
+   "hours",
    "price"
-  ],
-  "closedWeekdays": [
-   0,
-   1,
-   6
   ],
   "officialInfo": {
    "hours": "[외부] 상시 개방 - 예배 시간 : 잔디밭 개방하지 않음[내부]- 화요일, 목요일 09:00~17:00 - 수요일 13:00~17:00 - 금요일 09:00~14:00 ※ 그 외 시간 내부 개방 하지 않음 ※ 예배시간 홈페이지 참조 ※ 자세한 사항은 전화 문의 요망",
@@ -2944,7 +2936,7 @@
   "latitude": 33.281589,
   "longitude": 126.332076,
   "adultPrice": 12000,
-  "childPrice": 9000,
+  "childPrice": 7000,
   "durationMinutes": 90,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -2958,8 +2950,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "09:00~18:00 (입장 마감 17:00)",
@@ -3409,7 +3400,7 @@
   "latitude": 33.539572,
   "longitude": 126.689647,
   "adultPrice": 7000,
-  "childPrice": 7000,
+  "childPrice": 4500,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "17:00",
@@ -3423,8 +3414,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "[하절기(4월~10월)]09:00~18:00 (입장 마감 17:30)[동절기(11월~3월)]09:00~17:00 (입장 마감 16:30)",
@@ -6335,8 +6325,8 @@
   "adultPrice": 20000,
   "childPrice": 14000,
   "durationMinutes": 60,
-  "openTime": "15:00",
-  "closeTime": "17:00",
+  "openTime": "17:00",
+  "closeTime": "23:00",
   "indoor": true,
   "parking": true,
   "rainAvailable": true,
@@ -13691,13 +13681,14 @@
    "체험",
    "가족",
    "목장",
-   "동물"
+   "동물",
+   "무료"
   ],
   "address": "제주특별자치도 제주시 조천읍 남조로 1649-24",
   "latitude": 33.413047,
   "longitude": 126.675524,
-  "adultPrice": 2000,
-  "childPrice": 2000,
+  "adultPrice": 0,
+  "childPrice": 0,
   "durationMinutes": 60,
   "openTime": "11:00",
   "closeTime": "16:30",
@@ -13706,13 +13697,12 @@
   "rainAvailable": false,
   "source": "한국관광공사 TourAPI 국문 관광정보(자료 수정일 2026-12-10), 2026-12-26 확인",
   "isSample": false,
-  "pricingType": "PER_PERSON",
-  "basePrice": 2000,
+  "pricingType": "FREE",
+  "basePrice": 0,
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "closedWeekdays": [
    1,
@@ -13784,7 +13774,7 @@
   "latitude": 33.349426,
   "longitude": 126.218228,
   "adultPrice": 18000,
-  "childPrice": 17000,
+  "childPrice": 16000,
   "durationMinutes": 60,
   "openTime": "08:40",
   "closeTime": "17:30",
@@ -13798,8 +13788,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "- 하절기 08:40~18:00- 동절기 08:40~17:30※ 운영시간은 현장상황에 따라 변경될 수 있음",
@@ -14104,8 +14093,8 @@
   "address": "제주특별자치도 제주시 한림읍 한창로 897",
   "latitude": 33.334482,
   "longitude": 126.325674,
-  "adultPrice": 20000,
-  "childPrice": 10000,
+  "adultPrice": 10000,
+  "childPrice": 5000,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -14115,12 +14104,11 @@
   "source": "한국관광공사 TourAPI 국문 관광정보(자료 수정일 2026-12-02), 2026-12-26 확인",
   "isSample": false,
   "pricingType": "PER_PERSON",
-  "basePrice": 20000,
+  "basePrice": 10000,
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "officialInfo": {
    "hours": "09:00~18:00※ 사전 예약 후 방문",
@@ -16713,7 +16701,7 @@
   "latitude": 33.30435,
   "longitude": 126.299794,
   "adultPrice": 10000,
-  "childPrice": 9000,
+  "childPrice": 8000,
   "durationMinutes": 60,
   "openTime": "09:00",
   "closeTime": "18:00",
@@ -16727,8 +16715,7 @@
   "capacity": 1,
   "estimated": [
    "conditions",
-   "duration",
-   "price"
+   "duration"
   ],
   "closedWeekdays": [
    1
@@ -17355,8 +17342,7 @@
   "basePrice": 10000,
   "capacity": 1,
   "estimated": [
-   "conditions",
-   "price"
+   "conditions"
   ],
   "closedWeekdays": [
    3

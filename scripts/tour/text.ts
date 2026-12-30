@@ -104,6 +104,8 @@ export function parseHours(raw: string, stay: number): Hours | null {
     .replace(/익일|다음\s*날|당일|명일/g, "")
     .replace(/(?<![:\d])(\d{1,2})\s*~\s*(\d{1,2})시/g, "$1시~$2시");
   if (/입실|퇴실|체크\s*(인|아웃)/.test(text)) return null;
+  // 바깥은 상시 개방이고 적힌 시간은 내부용이면, 그 시간만 방문할 수 있는 것으로 읽지 않는다.
+  if (/외부[^\n\d가-힣]{0,6}(상시|24\s*시간)/.test(text) && /내부/.test(text)) return null;
   const closed = new Set<number>();
   text = text.replace(
     new RegExp(`(?:매주|매월|격주)?[^\\n\\[\\]():]{0,12}?${day}요일\\s*(?:은|에)?\\s*${restWord}`, "g"),
@@ -155,7 +157,7 @@ export function parseHours(raw: string, stay: number): Hours | null {
       else return null;
     }
     const window: Window = [from.at, close];
-    const rest = /브레이크|휴게|휴식|준비\s*시간|점심\s*시간|쉬는|break/i;
+    const rest = /브레이크|휴게|휴식|준비\s*(?:시간|기간|타임)|점심\s*시간|쉬는|break/i;
     const trailing = index === matches.length - 1 && /^\s*\(?\s*(브레이크|휴게|휴식|break)/i.test(text.slice(end));
     if (rest.test(label) || (trailing && index > 0)) {
       breaks.push(window);
@@ -245,7 +247,14 @@ export function parsePrice(raw: string): Price | null {
   const text = raw
     .replace(/(\d)\s*만\s*(\d)\s*천\s*원/g, "$1$2000원")
     .replace(/(\d)\s*만\s*원/g, "$10000원")
-    .replace(/(\d)\s*천\s*원/g, "$1000원");
+    .replace(/(\d)\s*천\s*원/g, "$1000원")
+    // 1년권 같은 기간권이 적힌 묶음([...])은 입장료가 아니다.
+    .split(/(?=[[<【])/)
+    .filter((part) => !/\(\s*\d+\s*년\s*\)|\d+\s*년\s*권|연간\s*(회원|이용)권/.test(part))
+    .join("");
+  // 첫 줄이 "무료"나 "쇠소깍: 무료"면 입장은 무료이고, 뒤의 요금은 배·체험 같은 선택 비용이다.
+  const freeEntry = /^\s*(-\s*)?((?!어린이|소인|아동|유아|청소년|경로|도민|장애|성인|어른|주차)[^:\n\d]{1,12}:\s*)?무료\s*(\n|$)/;
+  if (freeEntry.test(text)) return { adult: 0, child: 0, estimated: false };
   const other = /단체|도민|할인|통합|패키지|연간|회원|야간|경로|노인|유공자|장애인|군인|주차|보증금|대관|\d{2}\s*세\s*이상|\d{2}인\s*이상/;
   const adultWord = /성인|어른|대인|일반|개인/;
   const childWord = /어린이|소인|아동|초등/;
@@ -263,7 +272,11 @@ export function parsePrice(raw: string): Price | null {
     // 대당·팀당 요금은 1인 요금으로 바꿀 수 없다.
     if (/\d\s*(대|팀|척|동|객실)(당|\s|$)/.test(words) || value > 500000) return null;
     const named = adultWord.test(words) || childWord.test(words) || teenWord.test(words);
-    if (other.test(section) || (other.test(words) && !adultWord.test(words)) || /도민|단체|할인/.test(words)) continue;
+    // 여러 명 묶음 요금은 1인 요금이 아니다.
+    if (/가족|(?<!\d)[2-9]\s*인/.test(words)) continue;
+    // "어린이/경로/군인"처럼 어린이와 함께 적은 우대 대상은 어린이 요금을 버릴 이유가 아니다.
+    const own = childWord.test(words) ? words.replace(/군인|경로|노인|유공자|장애인/g, "") : words;
+    if (other.test(section) || (other.test(own) && !adultWord.test(words)) || /도민|단체|할인/.test(words)) continue;
     if (adultWord.test(words)) adults.push(value);
     if (childWord.test(words)) children.push(value);
     if (teenWord.test(words)) teens.push(value);
