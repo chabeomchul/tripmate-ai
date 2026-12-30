@@ -11,8 +11,8 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser } from "@playwright/test";
-import { fakeRedis, type FakeRedis } from "./fake-redis";
-import { family } from "./helpers";
+import { fakeRedis, type FakeRedis } from "../fake-redis";
+import { family } from "../helpers";
 
 const nextBin = path.join("node_modules", "next", "dist", "bin", "next");
 const root = mkdtempSync(path.join(tmpdir(), "tripmate-login-"));
