@@ -273,7 +273,7 @@ test("고르기: 종류별 목표를 지키고 지역이 몰리지 않으며 충
     };
   });
   const pool = choosePool(items, new Map());
-  assert.equal(pool.length, goals.restaurant * 2.5);
+  assert.equal(pool.length, Math.round(goals.restaurant * 1.5));
   const scored = pool.map(({ item }, i) => {
     const intro: Item = i % 3 ? { opentimefood: "10:00~20:00", restdatefood: "매주 월요일" } : {};
     return { ...(convert({ list: item, intro, checkedAt }) as { place: Place; quality: number }), code: item.lclsSystm3 };
@@ -282,10 +282,10 @@ test("고르기: 종류별 목표를 지키고 지역이 몰리지 않으며 충
   assert.equal(places.length, goals.restaurant);
   for (const region of ["애월", "한림", "성산", "대정"]) {
     const n = places.filter((p) => p.region === region).length;
-    assert.ok(n >= 12 && n <= 23, `${region} ${n}`);
+    assert.ok(n >= goals.restaurant * 0.17 && n <= goals.restaurant * 0.33, `${region} ${n}`);
   }
   assert.ok(places.every((p) => !p.estimated!.includes("hours")));
-  assert.equal(Object.values(goals).reduce((a, b) => a + b), 300);
+  assert.equal(Object.values(goals).reduce((a, b) => a + b), 500);
 });
 
 const restaurant = (n: number, modifiedtime: string, title = `식당${n}번`): Item => ({
@@ -391,3 +391,17 @@ test("갱신: 받은 자료만으로도 휴업이면 빼고, 새 장소는 상�
     assert.ok(!fresh.places.some((p) => p.id === "tour-126455"));
     assert.deepEqual(fresh.kept, []);
   }));
+
+test("인기점수: 같은 조건이면 인기 있는 곳을 먼저 보고 고르며, 운영중단 표시는 뺀다", () => {
+  const items = Array.from({ length: 300 }, (_, i) => restaurant(i + 1, "20261201000000"));
+  const popular = { scores: { "300": 900, "299": 800, "298": 700 }, closed: ["298"] };
+  const drops = new Map<string, number>();
+  const pool = choosePool(items, drops, 0.02, new Set(), popular);
+  assert.deepEqual(pool.slice(0, 2).map((c) => c.item.contentid), ["300", "299"]);
+  assert.equal(drops.get("폐업·휴업 표시"), 1);
+  const scored = items.map((item) => ({
+    ...(convert({ list: item, checkedAt }) as { place: Place; quality: number }), code: item.lclsSystm3,
+  }));
+  assert.deepEqual(choosePlaces(scored, new Set(), popular).slice(0, 2).map((p) => p.id), ["tour-300", "tour-299"]);
+  assert.equal(listProblem(restaurant(1, "20261201000000", "시험관(휴관)")), "폐업·휴업 표시");
+});
