@@ -516,3 +516,74 @@ test("삭제: 저장하지 못했던 일정을 지우면 저장 안내도 거둔
   assert.deepEqual(store.getState().config?.storageWarnings, []);
   assert.deepEqual(ids(), []);
 });
+
+const loginNeeded = () => json({ error: "로그인", loginRequired: true }, 401);
+
+test("로그인 만료: 일정과 쓰던 글을 지키고 다시 로그인하면 재시도할 수 있다", async () => {
+  store.getState().setChatText("쓰던 글");
+  server.post = loginNeeded;
+  await store.getState().revise("delete", { place });
+  const s = store.getState();
+  assert.equal(s.loginRequired, true);
+  assert.equal(s.trip?.runId, "r0");
+  assert.equal(s.run.threadLost, false);
+  assert.match(s.run.error ?? "", /다시 로그인/);
+  server.post = (path) =>
+    path === "login"
+      ? json({ ok: true, user: "kim" })
+      : lines({ type: "result", trip: makeTrip("t1", "r1") });
+  store.setState({ config: { ...s.config!, user: "kim" } });
+  await store.getState().login("kim", "fake");
+  assert.equal(store.getState().loginRequired, false);
+  assert.equal(store.getState().chatText, "쓰던 글");
+  await store.getState().retry();
+  assert.equal(store.getState().trip?.runId, "r1");
+});
+
+test("로그인 만료: 끊긴 수정의 결과를 확인하다 만료돼도 단서를 남긴다", async () => {
+  server.busy = true;
+  server.post = () => {
+    server.get = () => Promise.resolve(loginNeeded());
+    return lines(logEvent("r1"));
+  };
+  await store.getState().revise("delete", { place });
+  assert.equal(store.getState().run.pending?.runId, "r1");
+  server.get = null;
+  settleRun(makeTrip("t1", "r1"));
+  await store.getState().retry();
+  assert.equal(store.getState().trip?.runId, "r1");
+  assert.equal(server.posts.length, 1);
+});
+
+test("다른 ID: 앞 사람의 일정과 늦게 온 결과를 보여 주지 않는다", async () => {
+  store.setState({ config: { ...store.getState().config!, user: "kim" } });
+  let finish: (r: Response) => void = () => {};
+  server.post = () => new Promise((resolve) => (finish = resolve));
+  const run = store.getState().generate();
+  // 다른 탭에서 ID를 바꾼 뒤 설정을 다시 받은 상황
+  server.get = (path) =>
+    path === "config"
+      ? Promise.resolve(
+          json({ ...store.getState().config, user: "lee", history: [] }),
+        )
+      : null;
+  await store.getState().loadConfig();
+  assert.equal(store.getState().trip, null);
+  finish(lines({ type: "result", trip: makeTrip("t2", "g1") }));
+  await run;
+  assert.equal(store.getState().trip, null);
+  assert.equal(store.getState().run.status, "idle");
+});
+
+test("로그아웃: 실패하면 일정을 지키고, 이미 만료됐으면 로그아웃된 것으로 본다", async () => {
+  server.post = () => json({ error: "오류" }, 500);
+  assert.equal(await store.getState().logout(), "오류");
+  assert.equal(store.getState().trip?.runId, "r0");
+  server.post = loginNeeded;
+  assert.equal(await store.getState().logout(), null);
+  const { trip, config, messages, loginRequired } = store.getState();
+  assert.deepEqual(
+    [trip, config, messages, loginRequired],
+    [null, null, [], false],
+  );
+});

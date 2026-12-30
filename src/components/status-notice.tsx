@@ -1,4 +1,5 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,11 +8,14 @@ import {
   storageGuide,
 } from "@/components/lib/ai-mode";
 import { cn } from "@/components/lib/cn";
+import { loginPath } from "@/components/lib/login";
 import { Notice } from "@/components/ui/notice";
 import { useTripStore } from "@/stores/trip-store";
 
-/** 모든 화면의 위쪽에서 AI 연결 상태와 일정 저장 문제를 알린다. */
+/** 로그인 화면을 뺀 모든 화면의 위쪽에서 AI 연결 상태와 일정 저장 문제를 알린다. */
 export function StatusNotice() {
+  const path = usePathname();
+  if (path === loginPath) return null;
   return (
     <>
       <DatabaseNotice />

@@ -3,8 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FlaskConical } from "lucide-react";
 import { cn } from "@/components/lib/cn";
+import { loginPath } from "@/components/lib/login";
 import { useAppConfig } from "@/hooks/use-app-config";
 import { TripHistory } from "./trip-history";
+import { UserMenu } from "./user-menu";
 
 export function SiteHeader() {
   const { config } = useAppConfig();
@@ -17,24 +19,32 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b bg-white">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:px-6">
-        <Link href="/" className="mr-auto flex items-center gap-2.5 rounded-md">
+        <Link
+          href="/"
+          // 로그인하기 전에 미리 받으면 /login으로 돌아오는 응답이 저장된다.
+          prefetch={path === loginPath ? false : undefined}
+          className="mr-auto flex items-center gap-2.5 rounded-md"
+        >
           <Logo />
           <span className="text-lg font-extrabold tracking-tight">
             TripMate<span className="max-sm:sr-only"> AI</span>
           </span>
         </Link>
-        <nav aria-label="주 메뉴" className="flex items-center">
-          <Link href="/" className={cn(nav("/"), "max-sm:hidden")}>
-            일정 만들기
-          </Link>
-          <TripHistory />
-          {config?.debug && (
-            <Link href="/developer" className={nav("/developer")}>
-              <FlaskConical className="size-4" aria-hidden />
-              개발자 모드
+        {path !== loginPath && (
+          <nav aria-label="주 메뉴" className="flex items-center">
+            <Link href="/" className={cn(nav("/"), "max-sm:hidden")}>
+              일정 만들기
             </Link>
-          )}
-        </nav>
+            <TripHistory />
+            {config?.debug && (
+              <Link href="/developer" className={nav("/developer")}>
+                <FlaskConical className="size-4" aria-hidden />
+                개발자 모드
+              </Link>
+            )}
+            <UserMenu />
+          </nav>
+        )}
       </div>
     </header>
   );

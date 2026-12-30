@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "@fontsource-variable/noto-sans-kr";
 import "./globals.css";
+import { LoginGate } from "@/components/login-gate";
 import { SiteHeader } from "@/components/site-header";
 import { StatusNotice } from "@/components/status-notice";
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <SiteHeader />
         <StatusNotice />
+        <LoginGate />
         <main id="main">{children}</main>
         <footer className="mt-20 border-t bg-foam">
           <p className="mx-auto max-w-6xl px-4 py-8 text-sm text-basalt sm:px-6">
