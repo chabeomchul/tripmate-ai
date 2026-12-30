@@ -201,6 +201,8 @@ export function safeJson(value: unknown) {
     "TOUR_API_KEY",
     "KV_REST_API_TOKEN",
     "UPSTASH_REDIS_REST_TOKEN",
+    "LOGIN_USERS",
+    "LOGIN_SECRET",
   ]
     .map((name) => process.env[name]?.trim())
     .filter((key): key is string => !!key);

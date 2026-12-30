@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
 import { PublicError } from "@/lib/ai/models";
+import { isLoginSpace } from "@/lib/login";
 import { decodeTrip, encodeTrip, hash, type SavedTrip } from "@/lib/storage";
 import { command, pipeline, transaction } from "./redis-client";
 import {
@@ -71,7 +72,7 @@ export function openRedisStore(
   id: string,
   fresh: boolean,
 ): TripStore | undefined {
-  if (!z.uuid().safeParse(id).success) return undefined;
+  if (!z.uuid().safeParse(id).success && !isLoginSpace(id)) return undefined;
   const session = hash(id);
   const listKey = `${prefix}trips:${session}`;
   const lockKey = `${prefix}lock:${session}`;

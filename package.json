@@ -11,6 +11,7 @@
     "share": "cloudflared tunnel --url http://localhost:3000",
     "search:prepare": "node --env-file-if-exists=.env.local --import tsx scripts/prepare-search.ts",
     "places:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-places.ts",
+    "logins:create": "node --import tsx scripts/make-logins.ts",
     "test": "tsx --test tests/*.test.ts src/lib/graph/tests/*.test.ts src/components/lib/*.test.ts src/stores/*.test.ts"
   },
   "dependencies": {

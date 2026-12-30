@@ -1,4 +1,5 @@
 import { storageKind } from "@/lib/config";
+import { isLoginSpace } from "@/lib/login";
 import { openFileStore } from "./file";
 import { openRedisStore } from "./redis";
 import type { TripStore } from "./types";
@@ -15,10 +16,13 @@ const emptyStore: TripStore = {
   remove: async () => false,
   lock: async () => ({ release: async () => {} }),
 };
-/** 쿠키가 없거나 모르는 세션이면 undefined. create는 방금 만든 세션 ID에만 쓴다. */
+/**
+ * 쿠키가 없거나 모르는 세션이면 undefined. create는 방금 만든 세션 ID에만 쓴다.
+ * 로그인한 사람의 공간은 아직 일정이 없어도 연다.
+ */
 export function openStore(id: string, create = false): TripStore | undefined {
   const kind = storageKind();
   if (kind === "redis") return openRedisStore(id, create);
-  if (kind === "file") return openFileStore(id, create);
+  if (kind === "file") return openFileStore(id, create || isLoginSpace(id));
   return id ? emptyStore : undefined;
 }
